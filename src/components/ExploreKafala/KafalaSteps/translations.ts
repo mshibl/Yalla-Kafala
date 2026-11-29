@@ -37,16 +37,12 @@ export const translations = {
       ar: "هل أنت مستعد للخطوة الأولى؟",
     },
     description: {
-      en: "Read the answers to common questions, or write to us and we will guide you through the process.",
-      ar: "اقرأ إجابات الأسئلة الشائعة، أو راسلنا وسنرشدك خلال الخطوات.",
+      en: "Families apply for kafala through the Ministry of Social Solidarity. Read the answers to common questions, or write to us if anything is unclear.",
+      ar: "تتقدم الأسر بطلب الكفالة عن طريق وزارة التضامن الاجتماعي. اقرأ إجابات الأسئلة الشائعة، أو راسلنا إذا كان لديك أي سؤال.",
     },
-    meeting: {
-      en: "Request a first meeting",
-      ar: "اطلب لقاءً أول",
-    },
-    meetingSubject: {
-      en: "Request for a first kafala meeting",
-      ar: "طلب لقاء أول بخصوص الكفالة",
+    apply: {
+      en: "Apply with the Ministry",
+      ar: "قدّم عبر وزارة التضامن",
     },
     faqs: {
       en: "Read the FAQs",

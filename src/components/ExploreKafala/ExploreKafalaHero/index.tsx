@@ -55,6 +55,9 @@ const ExploreKafalaHero = ({
                 {actions.map((action, index) => (
                   <Link
                     key={action.href}
+                    {...(action.href.startsWith("http")
+                      ? { target: "_blank", rel: "noopener noreferrer" }
+                      : {})}
                     href={
                       action.href.startsWith("/")
                         ? `/${locale}${action.href}`
