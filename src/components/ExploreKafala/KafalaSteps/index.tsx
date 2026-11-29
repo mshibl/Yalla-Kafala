@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { isolateLatin } from "@/lib/bidi";
+import { mossKafalaApplyUrl as MOSS_KAFALA_APPLY_URL } from "@/constants/links";
 import { CheckCircle2 } from "lucide-react";
 import { BackToTopButton } from "../BackToTopButton";
 import ExploreKafalaHero from "../ExploreKafalaHero";
@@ -46,10 +47,7 @@ const KafalaSteps = ({ locale }: { locale: Locale }) => {
           ar: "طفل صغير يلعب بالمكعبات على أرضية خشبية في البيت",
         }}
         actions={[
-          {
-            href: `mailto:info@yallakafala.org?subject=${encodeURIComponent(translations.cta.meetingSubject[locale])}`,
-            label: translations.cta.meeting,
-          },
+          { href: MOSS_KAFALA_APPLY_URL, label: translations.cta.apply },
           { href: "#documents", label: translations.documentsLink },
         ]}
       />
@@ -141,10 +139,12 @@ const KafalaSteps = ({ locale }: { locale: Locale }) => {
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               <a
-                href={`mailto:info@yallakafala.org?subject=${encodeURIComponent(translations.cta.meetingSubject[locale])}`}
+                href={MOSS_KAFALA_APPLY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-[#0E6E7A] transition-colors hover:bg-white/90"
               >
-                {translations.cta.meeting[locale]}
+                {translations.cta.apply[locale]}
               </a>
               <Link
                 href={`/${locale}/faqs`}
@@ -152,6 +152,12 @@ const KafalaSteps = ({ locale }: { locale: Locale }) => {
               >
                 {translations.cta.faqs[locale]}
               </Link>
+              <a
+                href="mailto:info@yallakafala.org"
+                className="inline-flex items-center justify-center rounded-full border-2 border-white/70 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
+              >
+                {translations.cta.contact[locale]}
+              </a>
             </div>
           </div>
 

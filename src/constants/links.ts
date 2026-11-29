@@ -11,3 +11,6 @@ export const givebutterDonationUrl =
   "https://givebutter.com/yallakafaladonations";
 
 export const amcfDonationUrl = "https://amuslimcf.org/";
+
+/** Where families apply for kafala: the Ministry of Social Solidarity's digital services portal. */
+export const mossKafalaApplyUrl = "https://digital.moss.gov.eg/";
