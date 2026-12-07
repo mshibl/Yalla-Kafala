@@ -13,15 +13,11 @@ export const env = createEnv({
       .default("development"),
     UPLOADTHING_TOKEN: z.string(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string(),
-    FACEBOOK_PAGE_ACCESS_TOKEN: z.string(),
+    // FACEBOOK_PAGE_ACCESS_TOKEN lives on the Convex deployment: the Facebook
+    // sync runs there (convex/facebookPosts/sync.ts), not in Next.
     EMAIL_OCTOPUS_AUTH_TOKEN: z.string(),
     GOOGLE_CLIENT_ID: z.string(),
     GOOGLE_CLIENT_SECRET: z.string(),
-    // Shared with the Convex deployment; the Facebook sync refuses to run without it.
-    // Optional here so builds that don't sync (previews, local) still pass.
-    INTERNAL_SYNC_SECRET: z.string().min(1).optional(),
-    // Bearer secret Vercel Cron sends to /api/cron/*; the cron route refuses without it.
-    CRON_SECRET: z.string().min(1).optional(),
   },
 
   /**
@@ -46,13 +42,10 @@ export const env = createEnv({
     NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
     UPLOADTHING_TOKEN: process.env.UPLOADTHING_TOKEN,
     GOOGLE_GENERATIVE_AI_API_KEY: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-    FACEBOOK_PAGE_ACCESS_TOKEN: process.env.FACEBOOK_PAGE_ACCESS_TOKEN,
     EMAIL_OCTOPUS_AUTH_TOKEN: process.env.EMAIL_OCTOPUS_AUTH_TOKEN,
     NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-    INTERNAL_SYNC_SECRET: process.env.INTERNAL_SYNC_SECRET,
-    CRON_SECRET: process.env.CRON_SECRET,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

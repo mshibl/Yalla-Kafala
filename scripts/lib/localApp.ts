@@ -91,7 +91,6 @@ export function councilAppEnv(opts: {
     DATABASE_URL: "http://127.0.0.1:9/unused",
     UPLOADTHING_TOKEN: "council-dummy",
     GOOGLE_GENERATIVE_AI_API_KEY: "council-dummy",
-    FACEBOOK_PAGE_ACCESS_TOKEN: "council-dummy",
     EMAIL_OCTOPUS_AUTH_TOKEN: "council-dummy",
     GOOGLE_CLIENT_ID: "council-dummy",
     GOOGLE_CLIENT_SECRET: "council-dummy",

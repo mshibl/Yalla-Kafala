@@ -1,10 +1,12 @@
-import { mutation } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
-import { secretMatches } from "../lib/secrets";
 
-export const syncFacebookPosts = mutation({
+/**
+ * Applies one Facebook sync (see ./sync.ts). Internal: only the sync action
+ * can call it, so it needs no secret.
+ */
+export const applySync = internalMutation({
   args: {
-    secret: v.string(),
     postsToInsert: v.array(
       v.object({
         id: v.string(),
@@ -16,21 +18,17 @@ export const syncFacebookPosts = mutation({
         comments: v.float64(),
         shares: v.float64(),
         permalink: v.string(),
-      })
+      }),
     ),
     idsToRemove: v.array(v.string()),
     imagesToUpdate: v.array(
       v.object({
         id: v.string(),
         image: v.string(),
-      })
+      }),
     ),
   },
   handler: async (ctx, args) => {
-    // Fails closed: with INTERNAL_SYNC_SECRET unset, every call is rejected.
-    if (!secretMatches(args.secret, process.env.INTERNAL_SYNC_SECRET)) {
-      throw new Error("Unauthorized: Invalid secret token");
-    }
     // 1. Remove outdated posts
     for (const fbId of args.idsToRemove) {
       const existing = await ctx.db
@@ -53,9 +51,15 @@ export const syncFacebookPosts = mutation({
       }
     }
 
-    // 3. Insert new posts
+    // 3. Insert new posts (skip any already stored, in case two syncs overlap)
     for (const post of args.postsToInsert) {
-      await ctx.db.insert("facebookPosts", post);
+      const existing = await ctx.db
+        .query("facebookPosts")
+        .withIndex("by_fbId", (q) => q.eq("id", post.id))
+        .first();
+      if (!existing) {
+        await ctx.db.insert("facebookPosts", post);
+      }
     }
   },
 });

@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { ExternalLink } from "lucide-react";
-import { FacebookPost } from "./FacebookPost";
-import { fetchFacebookPosts } from "@/server/actions/fetchFacebookPosts";
+import { preloadQuery } from "convex/nextjs";
+import { api } from "../../../../convex/_generated/api";
+import { LivePosts } from "./LivePosts";
 import Link from "next/link";
 import type { Locale } from "@/components/Providers/LocaleProvider";
 import { translations } from "./translations";
@@ -24,18 +25,17 @@ const LoadingSkeleton = () => (
 );
 
 const FacebookPostsContent = async () => {
-  const posts = await fetchFacebookPosts();
-  if (!posts || posts.length === 0) {
+  try {
+    const preloaded = await preloadQuery(
+      api.facebookPosts.queries.getFacebookPosts,
+      { limit: 4 },
+    );
+    return <LivePosts preloaded={preloaded} />;
+  } catch (error) {
+    // Convex unreachable at build time: leave the section without posts.
+    console.error("Error loading Facebook posts:", error);
     return null;
   }
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {posts.map((post, index) => (
-        <FacebookPost key={post.id} post={post} index={index} />
-      ))}
-    </div>
-  );
 };
 
 const FacebookPosts = ({ locale }: { locale: Locale }) => {
