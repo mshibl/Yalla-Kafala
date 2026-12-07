@@ -71,6 +71,15 @@ const Footer = ({ locale, region }: { locale: Locale; region: Region }) => {
               >
                 {translations.refundPolicy[locale]}
               </Link>
+              <span className="mx-3 text-gray-600" aria-hidden="true">
+                ·
+              </span>
+              <Link
+                href={`/${locale}/privacy-policy`}
+                className="text-gray-300 hover:text-white underline-offset-4 hover:underline transition-colors duration-300"
+              >
+                {translations.privacyPolicy[locale]}
+              </Link>
             </p>
             <p>
               {translations.rightsReserved[locale]} <br />
