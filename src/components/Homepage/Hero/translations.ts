@@ -18,17 +18,13 @@ export const translations = {
       en: "Kafala is a permanent, faith-aligned way to build a family while protecting every child's identity and rights. We walk with families through every step.",
       ar: "الكفالة طريقة دائمة ومتوافقة مع الشريعة لبناء الأسرة مع حماية هوية كل طفل وحقوقه. نرافق الأسر في كل خطوة.",
     },
-    donateButton: {
-      en: "Donate Now",
-      ar: "تبرع الآن",
-    },
     learnMoreButton: {
-      en: "What is kafala?",
-      ar: "ما هي الكفالة؟",
+      en: "Understand Kafala",
+      ar: "افهم الكفالة",
     },
-    journeyButton: {
-      en: "Start your kafala journey",
-      ar: "ابدأ رحلة الكفالة",
+    getInvolvedButton: {
+      en: "Get Involved",
+      ar: "شارك معنا",
     },
     trust: [
       {

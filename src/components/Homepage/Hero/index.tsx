@@ -68,10 +68,10 @@ const Hero = ({ locale }: { locale: Locale }) => {
 
             <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap">
               <Link
-                href={`/${locale}/kafala-steps`}
+                href={`/${locale}/get-involved`}
                 className="primary-button min-h-12 font-semibold"
               >
-                {t.journeyButton[locale]}
+                {t.getInvolvedButton[locale]}
               </Link>
               <Link
                 href={`/${locale}/what-is-kafala`}
