@@ -27,6 +27,10 @@ export const translations = {
     en: "Refund Policy",
     ar: "سياسة الاسترداد",
   },
+  privacyPolicy: {
+    en: "Privacy Policy",
+    ar: "سياسة الخصوصية",
+  },
   copyrightName: {
     en: "Yalla Kafala",
     ar: "يلا كفالة",
