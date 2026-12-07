@@ -12,6 +12,7 @@ export const LOCALE_STATIC_PATHS = [
   "donate",
   "faqs",
   "fatwa",
+  "get-involved",
   "kafala-articles",
   "kafala-blogs",
   "kafala-steps",
