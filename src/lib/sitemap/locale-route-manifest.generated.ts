@@ -15,6 +15,7 @@ export const LOCALE_STATIC_PATHS = [
   "kafala-articles",
   "kafala-blogs",
   "kafala-steps",
+  "our-impact",
   "our-work",
   "partnerships",
   "refund-policy",
