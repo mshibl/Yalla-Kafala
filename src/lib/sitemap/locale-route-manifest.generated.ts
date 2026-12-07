@@ -15,17 +15,18 @@ export const LOCALE_STATIC_PATHS = [
   "kafala-articles",
   "kafala-blogs",
   "kafala-steps",
+  "our-work",
   "partnerships",
   "refund-policy",
   "resources",
   "stock-donation",
   "vision-mission",
   "what-is-kafala",
-  "who-we-are",
+  "who-we-are"
 ] as const;
 
 export const LOCALE_DYNAMIC_ROUTE_KEYS = [
   "kafala-articles/[id]",
   "kafala-blogs/[id]",
-  "resources/[slug]",
+  "resources/[slug]"
 ] as const;
