@@ -20,6 +20,8 @@ export const env = createEnv({
     // Shared with the Convex deployment; the Facebook sync refuses to run without it.
     // Optional here so builds that don't sync (previews, local) still pass.
     INTERNAL_SYNC_SECRET: z.string().min(1).optional(),
+    // Bearer secret Vercel Cron sends to /api/cron/*; the cron route refuses without it.
+    CRON_SECRET: z.string().min(1).optional(),
   },
 
   /**
@@ -50,6 +52,7 @@ export const env = createEnv({
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
     INTERNAL_SYNC_SECRET: process.env.INTERNAL_SYNC_SECRET,
+    CRON_SECRET: process.env.CRON_SECRET,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially
