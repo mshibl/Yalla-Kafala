@@ -44,7 +44,7 @@ const Navbar = ({ locale }: { locale: Locale }) => {
 
         <DesktopNav locale={locale} onSwitchLanguage={handleSwitchLanguage} />
 
-        <div className="flex items-center gap-4 lg:hidden">
+        <div className="flex items-center gap-4 xl:hidden">
           <LanguageSwitcher
             locale={locale}
             compact

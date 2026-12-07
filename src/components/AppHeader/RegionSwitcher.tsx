@@ -31,9 +31,12 @@ const labels: Record<Region, Record<Locale, string>> = {
 export const RegionSwitcher = ({
   locale,
   isMobile = false,
+  onDark = false,
 }: {
   locale: Locale;
   isMobile?: boolean;
+  /** Styles the button for a dark background (the footer). */
+  onDark?: boolean;
 }) => {
   const region = useRegion();
   const pathname = usePathname();
@@ -57,7 +60,10 @@ export const RegionSwitcher = ({
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            "flex items-center gap-2 hover:bg-gray-100 transition-colors border border-gray-200",
+            "flex items-center gap-2 transition-colors border",
+            onDark
+              ? "border-gray-700 text-gray-300 hover:bg-gray-800 hover:text-white"
+              : "border-gray-200 hover:bg-gray-100",
             isMobile
               ? "px-4 py-3 rounded-full w-40 justify-center"
               : "px-3 py-2 rounded-full",
@@ -72,7 +78,7 @@ export const RegionSwitcher = ({
           </span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={isMobile ? "center" : "end"}>
+      <DropdownMenuContent align={isMobile || onDark ? "center" : "end"}>
         {(["eg", "us"] as const).map((r) => (
           <DropdownMenuItem key={r} onClick={() => switchTo(r)}>
             {labels[r][locale]}
