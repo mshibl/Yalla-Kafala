@@ -10,6 +10,7 @@ export const LOCALE_STATIC_PATHS = [
   "activities-and-milestones",
   "annual-reports",
   "beit-sagheer",
+  "contact",
   "donate",
   "faqs",
   "fatwa",
