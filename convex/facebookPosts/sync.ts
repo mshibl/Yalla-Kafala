@@ -1,8 +1,8 @@
 "use node";
 
-import { generateObject } from "ai";
-import { google } from "@ai-sdk/google";
-import { z } from "zod";
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod/v4";
 import { action, internalAction, type ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 
@@ -12,8 +12,8 @@ import { internal } from "../_generated/api";
  * latest few, and refreshes image links, which Facebook expires.
  *
  * Runs daily from convex/crons.ts, and on demand from the admin dashboard.
- * Needs FACEBOOK_PAGE_ACCESS_TOKEN and GOOGLE_GENERATIVE_AI_API_KEY set on the
- * Convex deployment.
+ * Needs FACEBOOK_PAGE_ACCESS_TOKEN and ANTHROPIC_API_KEY set on the Convex
+ * deployment.
  */
 
 const PAGE_ID = "469771757195549";
@@ -130,20 +130,29 @@ async function fetchPostsFromFacebook(
   return posts.slice(0, minPosts);
 }
 
+const Translation = z.object({ arabic: z.string(), english: z.string() });
+
 async function translate(post: Post): Promise<Post> {
   try {
-    const { object } = await generateObject({
-      model: google("gemini-2.5-flash"),
-      schema: z.object({
-        text: z.object({ arabic: z.string(), english: z.string() }),
-      }),
+    const response = await new Anthropic().messages.parse({
+      model: "claude-haiku-5-5",
+      max_tokens: 16000,
       system: translationSystemPrompt,
-      prompt: `The following is the text you work with: ${post.contentEn}`,
+      messages: [
+        {
+          role: "user",
+          content: `The following is the text you work with: ${post.contentEn}`,
+        },
+      ],
+      output_config: { format: zodOutputFormat(Translation) },
     });
+    if (!response.parsed_output) {
+      throw new Error(`No translation (stop reason: ${response.stop_reason})`);
+    }
     return {
       ...post,
-      contentAr: object.text.arabic,
-      contentEn: object.text.english,
+      contentAr: response.parsed_output.arabic,
+      contentEn: response.parsed_output.english,
     };
   } catch (error) {
     // Keep the original text in both languages rather than skip the post.
