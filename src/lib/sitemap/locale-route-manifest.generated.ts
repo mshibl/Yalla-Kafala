@@ -8,6 +8,7 @@
 export const LOCALE_STATIC_PATHS = [
   "",
   "activities-and-milestones",
+  "annual-reports",
   "beit-sagheer",
   "donate",
   "faqs",
@@ -16,6 +17,7 @@ export const LOCALE_STATIC_PATHS = [
   "kafala-articles",
   "kafala-blogs",
   "kafala-steps",
+  "media",
   "our-impact",
   "our-work",
   "partnerships",
