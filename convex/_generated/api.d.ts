@@ -8,16 +8,20 @@
  * @module
  */
 
+import type * as ai_improveText from "../ai/improveText.js";
 import type * as boardMembers_mutations from "../boardMembers/mutations.js";
 import type * as boardMembers_queries from "../boardMembers/queries.js";
 import type * as carouselImages_mutations from "../carouselImages/mutations.js";
 import type * as carouselImages_queries from "../carouselImages/queries.js";
+import type * as crons from "../crons.js";
 import type * as emailSubscribers_mutations from "../emailSubscribers/mutations.js";
 import type * as emailSubscribers_queries from "../emailSubscribers/queries.js";
 import type * as facebookPosts_mutations from "../facebookPosts/mutations.js";
 import type * as facebookPosts_queries from "../facebookPosts/queries.js";
+import type * as facebookPosts_sync from "../facebookPosts/sync.js";
 import type * as faqs_mutations from "../faqs/mutations.js";
 import type * as faqs_queries from "../faqs/queries.js";
+import type * as lib_secrets from "../lib/secrets.js";
 import type * as resources_mutations from "../resources/mutations.js";
 import type * as resources_queries from "../resources/queries.js";
 import type * as stories_mutations from "../stories/mutations.js";
@@ -30,16 +34,20 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "ai/improveText": typeof ai_improveText;
   "boardMembers/mutations": typeof boardMembers_mutations;
   "boardMembers/queries": typeof boardMembers_queries;
   "carouselImages/mutations": typeof carouselImages_mutations;
   "carouselImages/queries": typeof carouselImages_queries;
+  crons: typeof crons;
   "emailSubscribers/mutations": typeof emailSubscribers_mutations;
   "emailSubscribers/queries": typeof emailSubscribers_queries;
   "facebookPosts/mutations": typeof facebookPosts_mutations;
   "facebookPosts/queries": typeof facebookPosts_queries;
+  "facebookPosts/sync": typeof facebookPosts_sync;
   "faqs/mutations": typeof faqs_mutations;
   "faqs/queries": typeof faqs_queries;
+  "lib/secrets": typeof lib_secrets;
   "resources/mutations": typeof resources_mutations;
   "resources/queries": typeof resources_queries;
   "stories/mutations": typeof stories_mutations;

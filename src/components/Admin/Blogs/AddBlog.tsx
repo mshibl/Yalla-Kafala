@@ -36,10 +36,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TipTapEditor } from "@/components/TiptapEditor";
-import { improveText } from "@/server/actions/ai/improveText";
+import { useAction } from "convex/react";
+import { api } from "../../../../convex/_generated/api";
 import { toast } from "sonner";
 import Image from "next/image";
 export function AddBlogDialog({ onAddBlog }: AddBlogDialogProps) {
+  const improveText = useAction(api.ai.improveText.improveText);
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -121,19 +123,10 @@ export function AddBlogDialog({ onAddBlog }: AddBlogDialogProps) {
     }
     const description = await improveText({
       text: value,
-      system: `You are an expert writer. You will be given a blog in English or Arabic. You will need to generate a short description for the blog. The description should be short around 20 words. If the text is in English, the description should be in English. If the text is in Arabic, the description should be in Arabic.
-        
-
-      Guidlines:
-      - Use postive words
-      - Use hopeful words and focus on the positive side of the blog
-      - The description should be about the child and the parent
-      - Only describe the family but not the blog. Don't say "Beautiful blog" for example
-
-      A good description should like this for example:
-      "The blog of Rasha and Mustafa and their journey to find a new home"
-
-        `,
+      purpose: "blogDescription",
+    }).catch((error: unknown) => {
+      console.error(error);
+      return null;
     });
     if (!description) {
       toast.error("Failed to generate description");

@@ -1,27 +1,30 @@
 import Hero from "@/components/Homepage/Hero";
-import Mission from "@/components/Homepage/Mission";
+import WhoWeAreIntro from "@/components/Homepage/WhoWeAreIntro";
 import Impact from "@/components/Homepage/Impact/index";
-import Blogs from "@/components/Homepage/Blog/index";
 import FacebookPosts from "@/components/Homepage/FacebookPosts/index";
-import { MakeDifference } from "@/components/Homepage/MakeDifference";
-import FAQs from "@/components/Homepage/FAQs/index";
+import OurWorkPreview from "@/components/Homepage/OurWorkPreview";
+import GetInvolvedCta from "@/components/Homepage/GetInvolvedCta";
+import ContactSection from "@/components/Homepage/ContactSection";
 import NewsletterPopover from "@/components/Homepage/NewsletterPopover";
 import type { Locale } from "@/components/Providers/LocaleProvider";
+import type { Region } from "@/lib/region";
+
 const HomePage = async ({
   params,
 }: {
-  params: Promise<{ locale: Locale }>;
+  params: Promise<{ locale: Locale; region: Region }>;
 }) => {
-  const { locale } = await params;
+  const { locale, region } = await params;
   return (
     <>
       <NewsletterPopover />
       <Hero locale={locale} />
+      <WhoWeAreIntro locale={locale} />
       <Impact locale={locale} />
-      <Blogs />
-      <Mission />
-      <FAQs locale={locale} />
       <FacebookPosts locale={locale} />
+      <OurWorkPreview locale={locale} />
+      <GetInvolvedCta locale={locale} />
+      <ContactSection locale={locale} region={region} />
     </>
   );
 };

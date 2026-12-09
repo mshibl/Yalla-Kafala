@@ -10,7 +10,7 @@ const XMark = (props: React.SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
-const icons: Record<
+export const socialIcons: Record<
   string,
   React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
 > = {
@@ -20,7 +20,7 @@ const icons: Record<
   x: XMark,
 };
 
-const labels: Record<string, string> = {
+export const socialLabels: Record<string, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   youtube: "YouTube",
@@ -31,13 +31,13 @@ const SocialList = () => {
   return (
     <div className="flex gap-3">
       {socials.map((social) => {
-        const Icon = icons[social.name];
+        const Icon = socialIcons[social.name];
         return (
           <Link
             key={social.name}
             href={social.url}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[0.08] text-[#E9E4F0] transition-colors duration-300 hover:bg-primary hover:text-white"
-            aria-label={`Yalla Kafala on ${labels[social.name] ?? social.name}`}
+            aria-label={`Yalla Kafala on ${socialLabels[social.name] ?? social.name}`}
           >
             {Icon ? <Icon className="h-[18px] w-[18px]" aria-hidden /> : null}
           </Link>

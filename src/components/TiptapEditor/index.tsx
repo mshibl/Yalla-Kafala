@@ -14,7 +14,8 @@ import {
 import styles from "./index.module.css";
 import { useState } from "react";
 import { toast } from "sonner";
-import { improveText } from "@/server/actions/ai/improveText";
+import { useAction } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 
 interface TipTapEditorProps {
   content: string;
@@ -30,6 +31,7 @@ export function TipTapEditor({
   placeholder = "Write something...",
 }: TipTapEditorProps) {
   const [isEnhancing, setIsEnhancing] = useState(false);
+  const improveText = useAction(api.ai.improveText.improveText);
 
   const editor = useEditor({
     extensions: [StarterKit, Underline],
@@ -62,7 +64,7 @@ export function TipTapEditor({
 
       const improvedContent = await improveText({
         text: currentContent,
-        system: `You are an expert writer. You will be given text and you return it in HTML format with minimal changes. only fix the grammar, punctuation errors and remove extra spaces.`,
+        purpose: "fixGrammar",
       });
       editor.commands.setContent(improvedContent ?? currentContent);
       setIsEnhancing(false);

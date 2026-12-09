@@ -5,6 +5,7 @@ import { NewsletterForm } from "../NewsletterForm";
 import ContactList from "./ContactList";
 import QuickLinks from "./QuickLinks";
 import SocialList from "./SocialList";
+import RegionSwitcher from "../AppHeader/RegionSwitcher";
 import type { Locale } from "../Providers/LocaleProvider";
 import { translations } from "./translations";
 import type { Region } from "@/lib/region";
@@ -64,6 +65,9 @@ const Footer = ({ locale, region }: { locale: Locale; region: Region }) => {
           </div>
 
           <div className="border-t border-gray-800 mt-12 pt-8 text-center text-gray-400 text-sm">
+            <div className="mb-4 flex justify-center">
+              <RegionSwitcher locale={locale} onDark />
+            </div>
             <p className="mb-3">
               <Link
                 href={`/${locale}/refund-policy`}

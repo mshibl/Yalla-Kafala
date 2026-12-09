@@ -122,8 +122,8 @@ async function handle(auth: GetUserId, request: NextRequest) {
     "/adoption-steps": "/kafala-steps",
     "/adoption_stories": "/kafala-blogs",
     "/adoption-stories": "/kafala-blogs",
-    "/contact_us": "/",
-    "/contact-us": "/",
+    "/contact_us": "/contact",
+    "/contact-us": "/contact",
     "/kafala-stories": "/kafala-blogs",
     "/yk-gala": "/",
   };
@@ -135,8 +135,8 @@ async function handle(auth: GetUserId, request: NextRequest) {
     legacyRedirects[`/${locale}/adoption-steps`] = `/${locale}/kafala-steps`;
     legacyRedirects[`/${locale}/adoption_stories`] = `/${locale}/kafala-blogs`;
     legacyRedirects[`/${locale}/adoption-stories`] = `/${locale}/kafala-blogs`;
-    legacyRedirects[`/${locale}/contact_us`] = `/${locale}`;
-    legacyRedirects[`/${locale}/contact-us`] = `/${locale}`;
+    legacyRedirects[`/${locale}/contact_us`] = `/${locale}/contact`;
+    legacyRedirects[`/${locale}/contact-us`] = `/${locale}/contact`;
     legacyRedirects[`/${locale}/kafala-stories`] = `/${locale}/kafala-blogs`;
     legacyRedirects[`/${locale}/yk-gala`] = `/${locale}`;
   }
