@@ -22,6 +22,7 @@ export const LOCALE_STATIC_PATHS = [
   "our-impact",
   "our-work",
   "partnerships",
+  "privacy-policy",
   "refund-policy",
   "resources",
   "stock-donation",
