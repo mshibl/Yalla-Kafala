@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as ai_improveText from "../ai/improveText.js";
 import type * as boardMembers_mutations from "../boardMembers/mutations.js";
 import type * as boardMembers_queries from "../boardMembers/queries.js";
 import type * as carouselImages_mutations from "../carouselImages/mutations.js";
@@ -33,6 +34,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "ai/improveText": typeof ai_improveText;
   "boardMembers/mutations": typeof boardMembers_mutations;
   "boardMembers/queries": typeof boardMembers_queries;
   "carouselImages/mutations": typeof carouselImages_mutations;

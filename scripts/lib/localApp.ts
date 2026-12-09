@@ -90,7 +90,6 @@ export function councilAppEnv(opts: {
     SKIP_ENV_VALIDATION: "1",
     DATABASE_URL: "http://127.0.0.1:9/unused",
     UPLOADTHING_TOKEN: "council-dummy",
-    ANTHROPIC_API_KEY: "council-dummy",
     EMAIL_OCTOPUS_AUTH_TOKEN: "council-dummy",
     GOOGLE_CLIENT_ID: "council-dummy",
     GOOGLE_CLIENT_SECRET: "council-dummy",

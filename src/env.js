@@ -12,11 +12,9 @@ export const env = createEnv({
       .enum(["development", "test", "production"])
       .default("development"),
     UPLOADTHING_TOKEN: z.string(),
-    // Optional so a deploy without it still builds; the admin "improve text"
-    // action then returns nothing.
-    ANTHROPIC_API_KEY: z.string().optional(),
-    // FACEBOOK_PAGE_ACCESS_TOKEN lives on the Convex deployment: the Facebook
-    // sync runs there (convex/facebookPosts/sync.ts), not in Next.
+    // ANTHROPIC_API_KEY and FACEBOOK_PAGE_ACCESS_TOKEN live on the Convex
+    // deployment: the Facebook sync (convex/facebookPosts/sync.ts) and the
+    // admin AI editor tools (convex/ai/improveText.ts) run there, not in Next.
     EMAIL_OCTOPUS_AUTH_TOKEN: z.string(),
     GOOGLE_CLIENT_ID: z.string(),
     GOOGLE_CLIENT_SECRET: z.string(),
@@ -43,7 +41,6 @@ export const env = createEnv({
     NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
     NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
     UPLOADTHING_TOKEN: process.env.UPLOADTHING_TOKEN,
-    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
     EMAIL_OCTOPUS_AUTH_TOKEN: process.env.EMAIL_OCTOPUS_AUTH_TOKEN,
     NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
