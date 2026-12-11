@@ -15,11 +15,12 @@ type Copy = {
 /**
  * What the site collects and who it shares it with. Keep in step with the
  * code: newsletter (Convex + EmailOctopus), analytics (PostHog, Google Tag
- * Manager, Vercel Analytics), donations (Givebutter, CIB / Paymob), the
- * Facebook posts on the homepage (Meta Graph API) and admin login (Clerk).
+ * Manager, Vercel Analytics), advertising (Meta Pixel), donations
+ * (Givebutter, CIB / Paymob), the Facebook posts on the homepage (Meta Graph
+ * API) and admin login (Clerk).
  * The Meta app's "Privacy Policy URL" and "User data deletion" point here.
  */
-export const LAST_UPDATED = "2026-12-07";
+export const LAST_UPDATED = "2026-12-12";
 
 export const translations: Record<"en" | "ar", Copy> = {
   en: {
@@ -40,6 +41,7 @@ export const translations: Record<"en" | "ar", Copy> = {
         title: "2. Information collected automatically",
         body: [
           "When you browse the site we collect usage information: the pages you visit, the page you came from, your browser and device type, your approximate location (country or city, from your IP address) and the time of your visit. We use PostHog, Google Tag Manager (with Google Analytics) and Vercel Analytics for this. These tools may set cookies or similar identifiers in your browser.",
+          "We also use the Meta Pixel, a tool from Meta (Facebook and Instagram), to measure how well our ads work and to show our ads to people who have visited the site. It tells Meta which pages you visit and may set cookies in your browser. Meta handles this information under its own privacy policy, and you can manage ad preferences in your Facebook or Instagram settings.",
           "We also set a small cookie that remembers which version of the site (Egypt or international) you use.",
         ],
       },
@@ -62,6 +64,7 @@ export const translations: Record<"en" | "ar", Copy> = {
           "To answer your questions and support families through the kafala process.",
           "To process donations, send receipts and keep the financial records the law requires.",
           "To understand how the site is used and improve it.",
+          "To measure our ads on Facebook and Instagram and show them to people who visited the site.",
           "To keep the site and our staff accounts secure.",
         ],
       },
@@ -74,6 +77,7 @@ export const translations: Record<"en" | "ar", Copy> = {
           "Convex (database) and Vercel (hosting).",
           "EmailOctopus (newsletter).",
           "PostHog, Google and Vercel (analytics).",
+          "Meta (advertising measurement, through the Meta Pixel).",
           "Givebutter, CIB and Paymob (payments).",
           "Clerk (sign-in for Yalla Kafala staff only; visitors do not create accounts).",
         ],
@@ -143,6 +147,7 @@ export const translations: Record<"en" | "ar", Copy> = {
         title: "2. المعلومات التي تُجمع تلقائيًا",
         body: [
           "عند تصفحك للموقع نجمع معلومات الاستخدام: الصفحات التي تزورها، والصفحة التي جئت منها، ونوع المتصفح والجهاز، وموقعك التقريبي (الدولة أو المدينة، من عنوان IP)، ووقت الزيارة. نستخدم لذلك PostHog وGoogle Tag Manager (مع Google Analytics) وVercel Analytics. قد تضع هذه الأدوات ملفات تعريف الارتباط (كوكيز) أو معرّفات مشابهة في متصفحك.",
+          "كما نستخدم Meta Pixel، وهي أداة من Meta (فيسبوك وإنستغرام)، لقياس فعالية إعلاناتنا ولعرض إعلاناتنا على من زاروا الموقع. ترسل هذه الأداة إلى Meta الصفحات التي تزورها، وقد تضع ملفات تعريف ارتباط في متصفحك. تتعامل Meta مع هذه المعلومات وفق سياسة الخصوصية الخاصة بها، ويمكنك إدارة تفضيلات الإعلانات من إعدادات فيسبوك أو إنستغرام.",
           "كما نضع ملف تعريف ارتباط صغيرًا يتذكر نسخة الموقع التي تستخدمها (مصر أو الدولية).",
         ],
       },
@@ -165,6 +170,7 @@ export const translations: Record<"en" | "ar", Copy> = {
           "للرد على أسئلتك ودعم الأسر خلال رحلة الكفالة.",
           "لمعالجة التبرعات وإرسال الإيصالات والاحتفاظ بالسجلات المالية التي يتطلبها القانون.",
           "لفهم طريقة استخدام الموقع وتحسينه.",
+          "لقياس إعلاناتنا على فيسبوك وإنستغرام وعرضها على من زاروا الموقع.",
           "لحماية الموقع وحسابات فريق العمل.",
         ],
       },
@@ -177,6 +183,7 @@ export const translations: Record<"en" | "ar", Copy> = {
           "Convex (قاعدة البيانات) وVercel (الاستضافة).",
           "EmailOctopus (النشرة الإخبارية).",
           "PostHog وGoogle وVercel (التحليلات).",
+          "Meta (قياس الإعلانات، عبر Meta Pixel).",
           "Givebutter والبنك التجاري الدولي (CIB) وPaymob (المدفوعات).",
           "Clerk (تسجيل الدخول لفريق يلا كفالة فقط؛ لا ينشئ الزوار حسابات).",
         ],

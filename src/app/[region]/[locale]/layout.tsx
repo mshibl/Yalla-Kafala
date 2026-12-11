@@ -8,6 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Locale } from "@/components/Providers/LocaleProvider";
 import { Providers } from "@/components/Providers";
 import { Analytics } from "@vercel/analytics/next";
+import { MetaPixel } from "@/components/Providers/MetaPixel";
 import { notFound } from "next/navigation";
 import { REGIONS, isRegion } from "@/lib/region";
 
@@ -205,6 +206,7 @@ export default async function RootLayout({
       </head>
       <body>
         <GoogleTagManager gtmId="GTM-TV63ZJT2" />
+        <MetaPixel />
         <Providers locale={locale as Locale} region={region}>
           <div className="min-h-screen flex flex-col">
             <Navbar locale={locale as Locale} />
