@@ -2,6 +2,7 @@
 import React from "react";
 import type { Locale } from "@/components/Providers/LocaleProvider";
 import { translations } from "./translations";
+import { OurStorySection } from "@/components/WhoWeAre/OurStorySection";
 
 type ValueKey = "inclusion" | "community" | "collaboration" | "compassion";
 
@@ -64,6 +65,9 @@ const VisionMission = ({ locale }: { locale: Locale }) => {
               {translations.vision.description[locale]}
             </p>
             <div className="flex flex-wrap justify-center gap-4">
+              <a href="#our-story" className="outline-button">
+                {translations.ourStory[locale]}
+              </a>
               <a href="#vision" className="outline-button">
                 {translations.vision.title[locale]}
               </a>
@@ -77,6 +81,7 @@ const VisionMission = ({ locale }: { locale: Locale }) => {
       </section>
 
       <main className="flex-grow">
+        <OurStorySection locale={locale} />
         <section className="py-12 md:py-16 bg-white">
           <div className="container mx-auto px-6">
             {/* Vision Section */}

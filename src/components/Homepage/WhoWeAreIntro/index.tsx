@@ -28,7 +28,7 @@ const WhoWeAreIntro = ({ locale }: { locale: Locale }) => {
             {t.body[locale]}
           </p>
           <Link
-            href={`/${locale}/who-we-are`}
+            href={`/${locale}/vision-mission`}
             className="mt-6 inline-flex items-center gap-1.5 font-semibold text-primary underline-offset-4 hover:underline"
           >
             {t.more[locale]}

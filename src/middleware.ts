@@ -116,8 +116,8 @@ async function handle(auth: GetUserId, request: NextRequest) {
   }
 
   const legacyRedirects: Record<string, string> = {
-    "/about_us": "/who-we-are",
-    "/about-us": "/who-we-are",
+    "/about_us": "/vision-mission",
+    "/about-us": "/vision-mission",
     "/adoption_steps": "/kafala-steps",
     "/adoption-steps": "/kafala-steps",
     "/adoption_stories": "/kafala-blogs",
@@ -129,8 +129,8 @@ async function handle(auth: GetUserId, request: NextRequest) {
   };
 
   for (const locale of locales) {
-    legacyRedirects[`/${locale}/about_us`] = `/${locale}/who-we-are`;
-    legacyRedirects[`/${locale}/about-us`] = `/${locale}/who-we-are`;
+    legacyRedirects[`/${locale}/about_us`] = `/${locale}/vision-mission`;
+    legacyRedirects[`/${locale}/about-us`] = `/${locale}/vision-mission`;
     legacyRedirects[`/${locale}/adoption_steps`] = `/${locale}/kafala-steps`;
     legacyRedirects[`/${locale}/adoption-steps`] = `/${locale}/kafala-steps`;
     legacyRedirects[`/${locale}/adoption_stories`] = `/${locale}/kafala-blogs`;

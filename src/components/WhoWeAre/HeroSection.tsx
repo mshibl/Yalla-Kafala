@@ -24,13 +24,6 @@ export const HeroSection = ({ locale }: { locale: Locale }) => {
         >
           <div className="mt-6 flex flex-wrap gap-6">
             <a
-              href="#our-story"
-              className="inline-flex items-center gap-2 font-semibold text-primary underline-offset-4 hover:underline"
-            >
-              {translations.hero.ctas.ourStory[locale]}
-              <ArrowDown className="h-4 w-4" aria-hidden="true" />
-            </a>
-            <a
               href="#our-team"
               className="inline-flex items-center gap-2 font-semibold text-primary underline-offset-4 hover:underline"
             >
