@@ -1,28 +1,32 @@
 export const translations = {
   header: {
     title: {
-      en: "Vision, Mission, and Values",
-      ar: "الرؤية والرسالة والقيم",
+      en: "Our Story, Vision, Mission & Values",
+      ar: "قصتنا ورؤيتنا ورسالتنا وقيمنا",
     },
+  },
+  ourStory: {
+    en: "Our Story",
+    ar: "قصتنا",
   },
   vision: {
     title: {
-      en: "Vision",
-      ar: "الرؤية",
+      en: "Our Vision",
+      ar: "رؤيتنا",
     },
     description: {
       en: "Shaping a world with a home for every child and hope for every family.",
-      ar: "بناء عالم مع منزل لكل طفل وأمل لكل أسرة.",
+      ar: "بناء عالم يجد فيه كل طفل منزلًا، وتجد فيه كل أسرة الأمل.",
     },
   },
   mission: {
     title: {
-      en: "Mission",
-      ar: "الرسالة",
+      en: "Our Mission",
+      ar: "رسالتنا",
     },
     description1: {
-      en: "Advocating for equal rights, educating for awareness, and delivering the highest standard of care for every child and Kafala families",
-      ar: "الدعم لحقوق الأطفال فاقدي الرعاية الوالدية والأسر الكافلة، التعليم للوعي، وتقديم أعلى معايير الرعاية لكل طفل وأسرة كافلة",
+      en: "To advocate and deliver the highest standard of care for every child and Kafala family.",
+      ar: "المناصرة والعمل على تقديم أعلى معايير الرعاية لكل طفل ولكل أسرة كافلة.",
     },
   },
   values: {

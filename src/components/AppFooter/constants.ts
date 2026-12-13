@@ -82,19 +82,19 @@ const aboutUs: NavGroup = {
   group: { en: "About Us", ar: "عن المنظمة" },
   links: [
     {
-      href: "/who-we-are",
-      text: { en: "Our Story & Team", ar: "قصتنا وفريقنا" },
-    },
-    {
       href: "/vision-mission",
       text: {
-        en: "Vision, Mission & Values",
-        ar: "الرؤية والرسالة والقيم",
+        en: "Our Story, Vision, Mission & Values",
+        ar: "قصتنا ورؤيتنا ورسالتنا وقيمنا",
       },
     },
     {
       href: "/activities-and-milestones",
       text: { en: "Activities & Milestones", ar: "الانجازات والأنشطة" },
+    },
+    {
+      href: "/who-we-are",
+      text: { en: "Our Team", ar: "فريقنا" },
     },
   ],
 };

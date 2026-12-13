@@ -12,7 +12,7 @@ export const OurStorySection = ({ locale }: { locale: Locale }) => {
       <div className="container mx-auto px-6">
         <div className="mx-auto max-w-5xl">
           <h2 className="heading-lg mb-8 text-gray-900">
-            {translations.whoWeAre.sectionTitle[locale]}
+            {translations.whoWeAre.ourStoryTitle[locale]}
           </h2>
           <div className="mb-10">
             {translations.whoWeAre.paragraphs.map((para, idx) => (

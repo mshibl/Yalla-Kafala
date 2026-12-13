@@ -43,16 +43,17 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
   reads correctly at 360 px. Its "meeting" button opens an email (checked, not
   followed) and its FAQs link works.
 
-### Who we are
+### Our team
 
 - **Route**: `/who-we-are`
-- The team and the board members show, with pictures. The demo has published
+- The founder, the team and the board members show, with pictures. The demo has published
   board members and advisors for Egypt and the USA, and one unpublished member
   that must not show.
 
-### Vision and mission
+### Our story, vision, mission and values
 
 - **Route**: `/vision-mission`
+- Our Story comes first, then the vision, the mission and the values.
 
 ### Beit Sagheer
 
@@ -191,8 +192,7 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 
 - **Route**: `/no-such-page`
 - A page that doesn't exist shows a "not found" page, not a blank or error
-  screen. (The app has no page of its own for it: it is the framework's plain
-  404. A missing link back is a design finding, not a failure.)
+  screen. (The app has no page of its own for it: it is the framework's plain 404. A missing link back is a design finding, not a failure.)
 
 ## Admin: stories and FAQs
 
