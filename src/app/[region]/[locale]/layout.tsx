@@ -9,6 +9,7 @@ import type { Locale } from "@/components/Providers/LocaleProvider";
 import { Providers } from "@/components/Providers";
 import { Analytics } from "@vercel/analytics/next";
 import { MetaPixel } from "@/components/Providers/MetaPixel";
+import { SiteBugReporter } from "@/components/BugReporter/SiteBugReporter";
 import { notFound } from "next/navigation";
 import { REGIONS, isRegion } from "@/lib/region";
 
@@ -221,6 +222,7 @@ export default async function RootLayout({
             }}
           />
           <Analytics />
+          <SiteBugReporter showButton={false} />
         </Providers>
       </body>
     </html>

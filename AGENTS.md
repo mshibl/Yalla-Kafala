@@ -1,3 +1,7 @@
+## Bug reporter
+
+The shared bug reporter (Cmd/Ctrl+B on every page, except while typing, plus a button on `/admin`) sends masked reports to the bug tracker in the client portal; its public key and endpoint are in `src/lib/bug-reporter/settings.ts`. A screen that shows a person's name, email, phone or address outside an input gets `data-bug-mask`. Details: `docs/bug-reporter.md`.
+
 ## Councils (design council, bug sweep, bug council)
 
 Three tools drive a browser against a throwaway local copy of the site: `pnpm design-council` (screenshots scored by a panel of models), `pnpm bug-sweep` (browser agents walk the flows in `docs/agents/feature-map.md`) and `pnpm bug-council` (fix-and-sweep loop on top of the sweep). Details: `docs/design-council.md`, `docs/bug-council.md` and the skills in `.claude/skills/`.
