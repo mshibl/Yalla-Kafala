@@ -12,6 +12,7 @@ import {
 } from "../donations/applyTransaction";
 import { donationSettings } from "../donations/settings";
 import { paymobModeValidator } from "../donations/validators";
+import { insertStaffAlert } from "../email/outbox";
 import { getPaymobClient } from "./client";
 import { PaymobError, PaymobUnavailableError } from "./errors";
 
@@ -194,10 +195,9 @@ export const readBackFailed = internalMutation({
       nextAttemptAt: undefined,
       processedAt: now,
     });
-    await ctx.db.insert("staffAlerts", {
+    await insertStaffAlert(ctx, {
       kind: "read_back_failed",
       mode: event.mode,
-      state: "open",
       paymobTransactionId: event.transactionId,
       paymobSubscriptionId: event.subscriptionId,
       detail: `${event.kind}:${code}`,

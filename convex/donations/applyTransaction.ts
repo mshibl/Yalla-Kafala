@@ -10,6 +10,7 @@ import {
   DONATION_METHODS,
   type DonationMethod,
 } from "../lib/donationRules";
+import { enqueueDonationEmail, insertStaffAlert } from "../email/outbox";
 import type { PaymobTransaction } from "../paymob/client";
 import {
   FAKE_CARD_INTEGRATION_ID,
@@ -41,7 +42,9 @@ import type {
 //
 // - A wrong amount or currency, a second payment or a mode mismatch is
 //   recorded in donationAudit, flagged on the donation and alerted as a
-//   staffAlerts row (YKPAY-14 emails them).
+//   staffAlerts row, emailed to staff through the outbox (convex/email/).
+// - Paid, refunded and voided changes queue the donor's email in the same
+//   step (enqueueDonationEmail): one per event, sent later.
 // - A payment that matches no donation is kept as `unmatched` on its
 //   paymobEvents row and alerted.
 // - A refund or void arrives as a child transaction: the caller is told to
@@ -190,10 +193,9 @@ export async function raiseTransactionAlert(
     )
     .collect();
   if (earlier.some((row) => row.kind === alert.kind)) return;
-  await ctx.db.insert("staffAlerts", {
+  await insertStaffAlert(ctx, {
     kind: alert.kind,
     mode: alert.mode,
-    state: "open",
     donationId: alert.donationId,
     paymobTransactionId: alert.transactionId,
     detail: alert.detail,
@@ -333,6 +335,9 @@ export const applyTransaction = internalMutation({
         await ctx.db.patch(row._id, patch);
         row = { ...row, ...patch };
         changed = true;
+        // The donor's email, in this same step (plan item 16): one per
+        // event by its outbox key, sent later so it can't block this.
+        await enqueueDonationEmail(ctx, row, decision.from, decision.to, now);
         notes.push(`${decision.from}->${decision.to}`);
         await ctx.db.insert("donationAudit", {
           donationId: row._id,

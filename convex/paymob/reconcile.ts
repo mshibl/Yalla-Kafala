@@ -13,6 +13,7 @@ import {
   transactionArg,
 } from "../donations/applyTransaction";
 import { donationSettings, type PaymobMode } from "../donations/settings";
+import { insertStaffAlert } from "../email/outbox";
 import {
   donationStateValidator,
   paymobModeValidator,
@@ -208,10 +209,9 @@ export const noteLookup = internalMutation({
         (alert) => alert.kind === "read_back_failed" && alert.state === "open",
       );
       if (!alerted) {
-        await ctx.db.insert("staffAlerts", {
+        await insertStaffAlert(ctx, {
           kind: "read_back_failed",
           mode: row.mode,
-          state: "open",
           donationId,
           detail: `lookup:${failedCode}`,
           createdAt: now,

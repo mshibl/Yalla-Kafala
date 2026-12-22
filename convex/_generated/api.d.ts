@@ -18,6 +18,10 @@ import type * as donations_applyTransaction from "../donations/applyTransaction.
 import type * as donations_settings from "../donations/settings.js";
 import type * as donations_start from "../donations/start.js";
 import type * as donations_status from "../donations/status.js";
+import type * as email_content from "../email/content.js";
+import type * as email_outbox from "../email/outbox.js";
+import type * as email_send from "../email/send.js";
+import type * as email_settings from "../email/settings.js";
 import type * as emailSubscribers_mutations from "../emailSubscribers/mutations.js";
 import type * as emailSubscribers_queries from "../emailSubscribers/queries.js";
 import type * as facebookPosts_mutations from "../facebookPosts/mutations.js";
@@ -71,6 +75,10 @@ declare const fullApi: ApiFromModules<{
   "donations/settings": typeof donations_settings;
   "donations/start": typeof donations_start;
   "donations/status": typeof donations_status;
+  "email/content": typeof email_content;
+  "email/outbox": typeof email_outbox;
+  "email/send": typeof email_send;
+  "email/settings": typeof email_settings;
   "emailSubscribers/mutations": typeof emailSubscribers_mutations;
   "emailSubscribers/queries": typeof emailSubscribers_queries;
   "facebookPosts/mutations": typeof facebookPosts_mutations;

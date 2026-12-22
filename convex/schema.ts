@@ -7,6 +7,8 @@ import {
   donationKindValidator,
   donationMethodValidator,
   donationStateValidator,
+  emailKindValidator,
+  emailStateValidator,
   languageValidator,
   monthlyGiftStateValidator,
   monthlyGiftStopReasonValidator,
@@ -347,6 +349,45 @@ export default defineSchema({
     .index("by_donation", ["donationId"])
     .index("by_monthly_gift", ["monthlyGiftId"])
     .index("by_paymob_transaction", ["paymobTransactionId"])
+    .index("by_created", ["createdAt"]),
+
+  // Transactional email (plan item 16, convex/email/). A row is inserted in
+  // the same mutation as the payment change or alert that causes it, keyed
+  // by `dedupeKey` (convex/lib/emailRules.ts) so each event mails once. The
+  // address is read at send time from the donation or the settings; it is
+  // never copied here or logged. What the mail says is fixed at insert
+  // (`amountPiastres`, `eventAt`), so every try sends the same mail under
+  // the same Resend idempotency key.
+  emailOutbox: defineTable({
+    kind: emailKindValidator,
+    to: v.union(v.literal("donor"), v.literal("staff")),
+    dedupeKey: v.string(),
+    // The payment mode of the row that caused it (R7).
+    mode: paymobModeValidator,
+    language: languageValidator,
+    donationId: v.optional(v.id("donations")),
+    staffAlertId: v.optional(v.id("staffAlerts")),
+    // The amount the mail states: paid, or refunded in total.
+    amountPiastres: v.optional(piastresValidator),
+    eventAt: v.number(),
+    state: emailStateValidator,
+    attempts: v.number(),
+    nextAttemptAt: v.optional(v.number()),
+    leaseUntil: v.optional(v.number()),
+    // A short code (`http_503`, `timeout`, `not_allowed`), never a body.
+    lastError: v.optional(v.string()),
+    resendId: v.optional(v.string()),
+    sentAt: v.optional(v.number()),
+    // EMAIL_MODE=fake only: the mail that would have gone (local backend).
+    keptSubject: v.optional(v.string()),
+    keptText: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_dedupe", ["dedupeKey"])
+    .index("by_state_next", ["state", "nextAttemptAt"])
+    .index("by_state_lease", ["state", "leaseUntil"])
+    .index("by_donation", ["donationId"])
     .index("by_created", ["createdAt"]),
 
   // ---- The fake Paymob (YKPAY-8, PAYMOB_MODE=fake only) ----

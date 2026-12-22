@@ -152,6 +152,35 @@ export const staffAlertStateValidator = v.union(
   v.literal("resolved"),
 );
 
+/** What an outbox email is about (plan item 16; templates in YKPAY-15). */
+export const emailKindValidator = v.union(
+  /** A one-time donation was paid. */
+  v.literal("receipt"),
+  /** A monthly gift's first payment was paid. */
+  v.literal("monthly_started"),
+  /** A monthly gift's renewal was paid. */
+  v.literal("renewal_receipt"),
+  /** A donation was refunded (in part or whole) or voided. */
+  v.literal("refund"),
+  /** A staffAlerts row, to the staff address. */
+  v.literal("staff_alert"),
+);
+
+/**
+ * An outbox row: `queued` waits for the sender (or for EMAIL_MODE),
+ * `sending` is claimed by one sender until its lease ends, then `sent`,
+ * `failed` (gave up, staff see it), `kept` (EMAIL_MODE=fake: never sent)
+ * or `skipped` (EMAIL_MODE=test and the address isn't on the allowed list).
+ */
+export const emailStateValidator = v.union(
+  v.literal("queued"),
+  v.literal("sending"),
+  v.literal("sent"),
+  v.literal("failed"),
+  v.literal("kept"),
+  v.literal("skipped"),
+);
+
 // The validators and the rules' types must name the same values.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Assert<T extends true> = T;

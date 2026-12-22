@@ -1,5 +1,6 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
+import { EMAIL_SWEEP_MINUTES } from "./lib/emailRules";
 import { EXPIRY_JOB_MINUTES } from "./lib/reconcile";
 
 const crons = cronJobs();
@@ -28,6 +29,15 @@ crons.daily(
   "re-read recent donations",
   { hourUTC: 1, minuteUTC: 30 },
   internal.paymob.reconcile.dailyReread,
+  {},
+);
+
+// Transactional email (plan item 16, convex/email/outbox.ts): hand due
+// outbox rows to the sender. Does nothing while EMAIL_MODE is missing.
+crons.interval(
+  "send queued email",
+  { minutes: EMAIL_SWEEP_MINUTES },
+  internal.email.outbox.sweep,
   {},
 );
 
