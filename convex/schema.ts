@@ -16,6 +16,16 @@ import {
   staffAlertKindValidator,
   staffAlertStateValidator,
 } from "./donations/validators";
+import {
+  fakeCallbackStateValidator,
+  fakeClientMethodValidator,
+  fakeDeliveryModeValidator,
+  fakeMethodValidator,
+  fakeSubscriptionStateValidator,
+  fakeTransactionFieldsValidator,
+  paymobErrorCodeValidator,
+  subscriptionTriggerValidator,
+} from "./paymob/fakeValidators";
 
 export const storyCategory = v.union(v.literal("blog"), v.literal("article"));
 
@@ -297,4 +307,108 @@ export default defineSchema({
     .index("by_donation", ["donationId"])
     .index("by_monthly_gift", ["monthlyGiftId"])
     .index("by_created", ["createdAt"]),
+
+  // ---- The fake Paymob (YKPAY-8, PAYMOB_MODE=fake only) ----
+  // Its state, read and written only by convex/paymob/fake*.ts and
+  // simulate.ts. No donor detail and no key: references, amounts and fake
+  // IDs only. README: convex/paymob/README.md.
+
+  // One row: the fake's HMAC secret (random per deployment, never in the
+  // source), its ID counter and how the next callbacks are delivered.
+  paymobFakeState: defineTable({
+    hmacSecret: v.string(),
+    nextId: v.number(),
+    delivery: fakeDeliveryModeValidator,
+    // How many more callbacks the delivery applies to; then back to `send`.
+    deliveryRemaining: v.number(),
+    deliveryDelaySeconds: v.optional(v.number()),
+  }),
+
+  // A checkout the fake opened: what the fake checkout page pays.
+  paymobFakeIntentions: defineTable({
+    intentionId: v.string(),
+    // In the checkout address, like Paymob's client secret.
+    clientSecret: v.string(),
+    kind: v.union(v.literal("payment"), v.literal("subscription")),
+    reference: v.string(),
+    amountPiastres: v.int64(),
+    methods: v.array(fakeMethodValidator),
+    itemName: v.string(),
+    paymobOrderId: v.string(),
+    paymobPlanId: v.optional(v.string()),
+    // Our own return route, given by the start action; never from the page.
+    redirectionUrl: v.string(),
+    state: v.union(
+      v.literal("open"),
+      v.literal("paid"),
+      v.literal("declined"),
+      v.literal("left"),
+    ),
+    transactionId: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_intention", ["intentionId"])
+    .index("by_reference", ["reference"]),
+
+  paymobFakeTransactions: defineTable({
+    ...fakeTransactionFieldsValidator.fields,
+    subscriptionId: v.optional(v.string()),
+  })
+    .index("by_transaction", ["transactionId"])
+    .index("by_reference_created", ["reference", "createdAt"])
+    .index("by_order_created", ["paymobOrderId", "createdAt"])
+    .index("by_subscription_created", ["subscriptionId", "createdAt"])
+    .index("by_parent", ["parentTransactionId"]),
+
+  paymobFakeSubscriptions: defineTable({
+    subscriptionId: v.string(),
+    paymobPlanId: v.string(),
+    integrationId: v.number(),
+    state: fakeSubscriptionStateValidator,
+    amountPiastres: v.int64(),
+    initialTransactionId: v.optional(v.string()),
+    startsAt: v.number(),
+    nextBillingAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_subscription", ["subscriptionId"])
+    .index("by_initial_transaction", ["initialTransactionId"])
+    .index("by_plan_created", ["paymobPlanId", "createdAt"]),
+
+  // A callback the fake made: a snapshot of what it describes (never a
+  // body or an HMAC), signed again each time it is sent.
+  paymobFakeCallbacks: defineTable({
+    kind: v.union(v.literal("transaction"), v.literal("subscription")),
+    transaction: v.optional(fakeTransactionFieldsValidator),
+    subscriptionId: v.optional(v.string()),
+    trigger: v.optional(subscriptionTriggerValidator),
+    // The charge a subscription trigger is about.
+    transactionId: v.optional(v.string()),
+    state: fakeCallbackStateValidator,
+    sendAt: v.optional(v.number()),
+    sentCount: v.number(),
+    // The route's last HTTP status, 0 when it couldn't be reached.
+    lastStatus: v.optional(v.number()),
+    createdAt: v.number(),
+    sentAt: v.optional(v.number()),
+  })
+    .index("by_state_created", ["state", "createdAt"])
+    .index("by_created", ["createdAt"]),
+
+  // Every fake client call: the method and a queued failure's code only.
+  paymobFakeCalls: defineTable({
+    method: fakeClientMethodValidator,
+    failedWith: v.optional(paymobErrorCodeValidator),
+    time: v.number(),
+  }).index("by_time", ["time"]),
+
+  // A failure the next fake call (of `method`, or any) throws. With
+  // `afterEffect`, a call that moves money acts first, then the answer is
+  // "lost" (a timeout after Paymob acted, R4).
+  paymobFakeFailures: defineTable({
+    method: v.optional(fakeClientMethodValidator),
+    code: paymobErrorCodeValidator,
+    afterEffect: v.boolean(),
+    createdAt: v.number(),
+  }).index("by_created", ["createdAt"]),
 });

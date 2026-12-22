@@ -309,3 +309,6 @@ count them:
 - A successful newsletter sign-up (EmailOctopus), the donation sites, the
   volunteer form, the social pages and the Google Maps and Meet links.
 - Sending anything by email, and the sitemap and robots files.
+- The fake Paymob checkout page (`/paymob/fake-checkout` on the Convex site,
+  not the Next site): it answers only with `PAYMOB_MODE=fake` and is driven
+  by `pnpm paymob:simulate` (`convex/paymob/README.md`).

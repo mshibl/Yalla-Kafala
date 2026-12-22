@@ -21,6 +21,7 @@
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "lint": "next lint",
     "lint:fix": "next lint --fix",
+    "paymob:simulate": "tsx scripts/paymob-simulate.ts",
     "preview": "next build && next start",
     "start": "next start",
     "test": "vitest run && pnpm test:scripts",

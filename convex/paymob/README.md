@@ -1,0 +1,97 @@
+# Paymob
+
+Every call to Paymob goes through `getPaymobClient` (`client.ts`). Which
+client answers depends on `PAYMOB_MODE` (`convex/donations/settings.ts`):
+
+| Mode            | Client    | Network                                  |
+| --------------- | --------- | ---------------------------------------- |
+| missing/unknown | none      | donations unavailable, never the fake    |
+| `fake`          | `fake.ts` | none: state in Convex tables             |
+| `test`, `live`  | `real.ts` | Paymob, with that mode's keys            |
+
+The live deployment (`LIVE_CONVEX_DEPLOYMENTS` or
+`DONATIONS_LIVE_DEPLOYMENT=1`) refuses `fake` and `test`, so donations are
+unavailable there in those modes.
+
+## The fake Paymob (YKPAY-8)
+
+Use it on the local anonymous backend only:
+
+```sh
+npx convex env set PAYMOB_MODE fake
+npx convex env set DONATIONS_OPEN true
+```
+
+No Paymob key is needed or read in fake mode.
+
+- **Mode guard** (`fakeState.ts`): every fake function, the checkout page and
+  every simulate command starts with `assertFakeMode` / `isFakeMode`. Outside
+  fake mode they throw `PAYMOB_FAKE_ONLY` (the page answers 404).
+- **Client** (`fake.ts`): the same `PaymobClient` interface as `real.ts`.
+  It makes no network call. It keeps no donor detail: the donor passed in is
+  dropped. IDs are integers from 100000001; the integrations are 9000001
+  (card), 9000002 (wallet) and 9000003 (MOTO); the plan is 9000000.
+- **Tables** (`schema.ts`, `paymobFake*`): the state row (with the
+  callback secret), intentions, transactions, subscriptions, queued callbacks,
+  client calls and queued failures. They hold IDs, states and amounts only.
+- **Checkout page** (`fakeCheckout.ts`, routed in `convex/http.ts`):
+  `GET /paymob/fake-checkout` on the Convex site, where `checkoutUrl`
+  points. English and Arabic (`?lang=ar`). Pay or decline by card or
+  wallet, or leave. Pay and decline send the donor back to the
+  `redirectionUrl` with a signed, Paymob-like query. Leave sends nothing to
+  our site, like an abandoned checkout. A second press charges nothing.
+- **Callbacks** (`fakeCallbacks.ts`, `fakeDelivery.ts`): each event queues
+  a callback holding a snapshot (no body, no HMAC). It is signed when sent
+  and posted to this deployment's own routes (`/paymob/transaction`,
+  `/paymob/subscription`), so the real route checks it. The callback
+  secret is random per deployment and kept in `paymobFakeState`, never in
+  the source. `callbackSecret.ts` hands the routes the secret to check with.
+  Until YKPAY-10 adds those routes, a delivery gets 404 and is marked
+  `failed`.
+
+## `pnpm paymob:simulate`
+
+`scripts/paymob-simulate.ts` runs `npx convex run paymob/…` against the
+local backend. It refuses a `CONVEX_DEPLOYMENT` that isn't `local:` or
+`anonymous:`. `--dry-run` prints the function and arguments and runs
+nothing. Amounts are in pounds (at most two decimals) and become whole
+piastres before they reach Convex.
+
+| Behaviour                         | Command                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| Start a one-time checkout         | `checkout --amount 100` (prints the reference and the fake checkout page to open)     |
+| Start a monthly gift              | `checkout --amount 100 --monthly`                                                    |
+| Pay, decline or leave, no browser | `pay --reference <ref> [--declined \| --left] [--wallet]`                            |
+| Renew a monthly gift              | `renew --reference <ref>` or `--subscription <id>`                                   |
+| Fail a renewal                    | `renew-fails --reference <ref>`                                                      |
+| Renewal, subscription callback only | add `--subscription-only` to `renew` or `renew-fails` (U4)                         |
+| Refund from Paymob's dashboard    | `refund --reference <ref> [--amount <EGP>]` or `--transaction <id>` (default: all that is left) |
+| Cancel from Paymob's dashboard    | `cancel --reference <ref>` or `--subscription <id>`                                  |
+| Lose callbacks                    | `lose [--count <n>]`: the next n are never sent                                      |
+| Delay callbacks                   | `delay --seconds <s> [--count <n>]`                                                  |
+| Reorder callbacks                 | `hold --count <n>`, play the events, then `release --reverse` (newest first)         |
+| Send held callbacks in order      | `release`                                                                            |
+| Repeat a callback                 | `repeat --callback <id> [--times <n>]` (IDs from `callbacks`; a lost or held one is sent for the first time) |
+| Back to normal delivery           | `send`                                                                               |
+| Fail the client's next call       | `fail-next-call --code TEMPORARY [--method refund] [--after-effect]`                 |
+| Wrongly signed callback           | `bad-signature --reference <ref>` (prints the route's status; it must be 403)        |
+| Look at the fake                  | `state`, `callbacks`, `calls` (each takes `--limit <n>`)                             |
+
+`--after-effect` makes the call act first and then lose its answer, like a
+timeout after Paymob acted (R4). Starting a payment or subscription then
+leaves an open intention. A refund is made, and the client answers
+`uncertain`. A cancel is made, and the client answers `uncertain`.
+
+`checkout` prints the fake checkout address, which holds the fake
+intention's one-time secret. It is a fake value on the local backend only.
+
+## Unchecked against Paymob
+
+Shapes follow Vergelo's fake, which was never run against Paymob either:
+
+- The query Paymob adds to the redirection URL (field names).
+- The refund callback's shape (`is_refund`, `parent_transaction`).
+- The subscription callback trigger names, and whether a renewal also sends a
+  transaction callback (U4). The fake sends both unless `--subscription-only`.
+- Whether a subscription callback carries the transaction ID (U3, U7).
+- The time zone of subscription dates (U13). The fake gives UTC days.

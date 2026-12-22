@@ -3,6 +3,7 @@ import { donationSettings, type DonationSettings } from "../donations/settings";
 import type { DonationMethod } from "../lib/donationRules";
 import type { Piastres } from "../lib/money";
 import { PaymobUnavailableError } from "./errors";
+import { fakePaymobClient } from "./fake";
 import { realPaymobClient } from "./real";
 
 // The Paymob seam (YKPAY plan item 6, R4, R7, R9): every call to Paymob goes
@@ -18,7 +19,8 @@ import { realPaymobClient } from "./real";
 //
 // Ported from Vergelo's convex/paymob/client.ts without business plans and
 // prices, and with one shared 30-day plan per mode instead of one per price
-// (YKPAY-7). The fake comes with YKPAY-8.
+// (YKPAY-7). In `fake` mode the same interface is answered by fake.ts
+// (YKPAY-8), from Convex tables, with no network call.
 //
 // What is sent at most once, never retried (R4): the intentions that start
 // a payment or a subscription, the refund, the cancel and the plan's
@@ -51,8 +53,9 @@ export type CallbackUrls = { convexSiteUrl: string };
 /**
  * The client for this deployment's settings. Throws PaymobUnavailableError
  * when donations are unavailable (a missing value, mixed test and live keys,
- * or no mode) and, until YKPAY-8 adds it, in `fake` mode. A missing mode is
- * never the fake.
+ * or no mode). The fake (fake.ts, no network) only when PAYMOB_MODE is
+ * `fake`: a missing mode is never the fake, and the live deployment refuses
+ * `fake` (convex/donations/settings.ts).
  */
 export function getPaymobClient(
   ctx: PaymobCtx,
@@ -60,11 +63,11 @@ export function getPaymobClient(
   convexSiteUrl: string | undefined = process.env.CONVEX_SITE_URL,
 ): PaymobClient {
   if (!settings.available) throw new PaymobUnavailableError(settings.reason);
-  if (settings.mode === "fake") {
-    throw new PaymobUnavailableError("the fake Paymob client is not built yet");
-  }
   const site = convexSiteUrl?.trim().replace(/\/+$/, "");
   if (!site) throw new PaymobUnavailableError("CONVEX_SITE_URL is not set");
+  if (settings.mode === "fake") {
+    return fakePaymobClient(ctx, { convexSiteUrl: site });
+  }
   return realPaymobClient(ctx, realPaymobConfig(settings), {
     convexSiteUrl: site,
   });

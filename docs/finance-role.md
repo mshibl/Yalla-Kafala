@@ -53,6 +53,10 @@ with `DONATIONS_LIVE_DEPLOYMENT=1`) refuses `fake` and `test`. Closing
 donations stops new gifts only: callbacks, renewals, stops and refunds keep
 working.
 
+`fake` needs none of the Paymob variables: the fake Paymob signs its
+callbacks with its own random secret, kept in the `paymobFakeState` table.
+See `convex/paymob/README.md`.
+
 In `test` and `live`, the secret and public keys are checked together: both
 must carry that mode in their prefix (`sk_test_…`, `egy_pk_live_…`; the
 region prefix is optional) and come from the same region. A mix of test and
