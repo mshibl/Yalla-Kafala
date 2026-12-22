@@ -17,6 +17,11 @@
  *       a refund made in Paymob's dashboard (all that is left by default)
  *   cancel (--reference <ref> | --subscription <id>)
  *       a monthly gift cancelled in Paymob's dashboard
+ *   suspend | resume (--reference <ref> | --subscription <id>)
+ *       a monthly gift suspended or resumed in Paymob's dashboard
+ *   stranger [--amount <EGP>]
+ *       a subscription on our plan that no gift knows, with no callback
+ *   check-subscriptions         runs the daily monthly check now
  *   lose [--count <n>]          the next n callbacks are never sent
  *   delay --seconds <s> [--count <n>]   the next n arrive s seconds late
  *   hold [--count <n>]          the next n wait for `release`
@@ -50,6 +55,10 @@ const COMMANDS = [
   "renew-fails",
   "refund",
   "cancel",
+  "suspend",
+  "resume",
+  "stranger",
+  "check-subscriptions",
   "lose",
   "delay",
   "hold",
@@ -219,6 +228,21 @@ function plan(): [string, Record<string, unknown>] {
       ];
     case "cancel":
       return ["paymob/simulate:cancel", target("subscription")];
+    case "suspend":
+    case "resume":
+      return [
+        "paymob/simulate:suspend",
+        { ...target("subscription"), resume: command === "resume" },
+      ];
+    case "stranger":
+      return [
+        "paymob/simulate:stranger",
+        values.amount
+          ? { amountPiastres: piastres(values.amount, "amount") }
+          : {},
+      ];
+    case "check-subscriptions":
+      return ["paymob/subscriptionCheck:dailySubscriptionCheck", {}];
     case "lose":
     case "hold":
       return [

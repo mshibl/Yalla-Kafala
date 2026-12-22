@@ -100,9 +100,35 @@ No Paymob key is needed or read in fake mode.
   and alerted (`subscription_for_stopped_gift`); its charges are still
   recorded (and alerted as `charge_after_stop`). An unconfirmed cancel is
   tried again after 5 min, 1 h and 6 h, then alerted (`stop_overdue`).
-- A subscription no gift knows is alerted once (`unknown_subscription`).
-- Not here yet: the donor's stop page (YKPAY plan item 13), the daily read of
-  every subscription and the failed-renewal email (item 14).
+- A live subscription no gift knows is alerted once (`unknown_subscription`).
+- Not here yet: the donor's stop page (YKPAY plan item 13).
+
+## Failed renewals and the daily monthly check (YKPAY-19)
+
+- A declined renewal makes the gift `payment_failed` and queues the donor's
+  `renewal_failed` email (`enqueueRenewalFailedEmail`), one per failure
+  period: the outbox key holds the gift's last successful payment time, so
+  Paymob's retries before the next success send nothing more. The email
+  promises no retry date (U6). A later successful renewal makes the gift
+  `active` again. The email's private link comes from YKPAY-17; until then
+  the template tells the donor how to reach us.
+- Reading a subscription (its callback, or the daily check) also fixes
+  differences: cancelled on Paymob and live here ends the gift (stop reason
+  `paymob`, alert `mismatch` `canceled_on_paymob`); suspended on Paymob and
+  active here makes it `payment_failed` (alert `suspended_on_paymob`; a later
+  payment restores it, since Paymob can resume a suspended subscription);
+  active or suspended on Paymob and ended here is cancelled again and alerted
+  (`subscription_for_stopped_gift`).
+- **Daily at 02:00 UTC** (`subscriptionCheck.ts`, `dailySubscriptionCheck`):
+  lists every subscription on this mode's saved plans (`paymobPlans` rows on
+  this mode's MOTO integration), keeps only those with this mode's
+  integration ID (R7), and reads again each one that is live there or
+  cancelled there but not ended here, plus every gift live here the listing
+  didn't show. Each is synced on its own in batches of 10: payments we
+  missed are applied, a stranger is linked by its first payment or alerted.
+  One that fails to load is logged and tried on the next run; one Paymob says
+  is missing or not ours is alerted (`subscription_unreadable:<code>`).
+  A second run changes nothing.
 
 ## Expiry, lookups and the daily re-read (YKPAY-11)
 
@@ -152,25 +178,28 @@ local backend. It refuses a `CONVEX_DEPLOYMENT` that isn't `local:` or
 nothing. Amounts are in pounds (at most two decimals) and become whole
 piastres before they reach Convex.
 
-| Behaviour                           | Command                                                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Start a one-time checkout           | `checkout --amount 100` (prints the reference and the fake checkout page to open)                            |
-| Start a monthly gift                | `checkout --amount 100 --monthly`                                                                            |
-| Pay, decline or leave, no browser   | `pay --reference <ref> [--declined \| --left] [--wallet]`                                                    |
-| Renew a monthly gift                | `renew --reference <ref>` or `--subscription <id>`                                                           |
-| Fail a renewal                      | `renew-fails --reference <ref>`                                                                              |
-| Renewal, subscription callback only | add `--subscription-only` to `renew` or `renew-fails` (U4)                                                   |
-| Refund from Paymob's dashboard      | `refund --reference <ref> [--amount <EGP>]` or `--transaction <id>` (default: all that is left)              |
-| Cancel from Paymob's dashboard      | `cancel --reference <ref>` or `--subscription <id>`                                                          |
-| Lose callbacks                      | `lose [--count <n>]`: the next n are never sent                                                              |
-| Delay callbacks                     | `delay --seconds <s> [--count <n>]`                                                                          |
-| Reorder callbacks                   | `hold --count <n>`, play the events, then `release --reverse` (newest first)                                 |
-| Send held callbacks in order        | `release`                                                                                                    |
-| Repeat a callback                   | `repeat --callback <id> [--times <n>]` (IDs from `callbacks`; a lost or held one is sent for the first time) |
-| Back to normal delivery             | `send`                                                                                                       |
-| Fail the client's next call         | `fail-next-call --code TEMPORARY [--method refund] [--after-effect]`                                         |
-| Wrongly signed callback             | `bad-signature --reference <ref>` (prints the route's status; it must be 403)                                |
-| Look at the fake                    | `state`, `callbacks`, `calls` (each takes `--limit <n>`)                                                     |
+| Behaviour                            | Command                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Start a one-time checkout            | `checkout --amount 100` (prints the reference and the fake checkout page to open)                            |
+| Start a monthly gift                 | `checkout --amount 100 --monthly`                                                                            |
+| Pay, decline or leave, no browser    | `pay --reference <ref> [--declined \| --left] [--wallet]`                                                    |
+| Renew a monthly gift                 | `renew --reference <ref>` or `--subscription <id>`                                                           |
+| Fail a renewal                       | `renew-fails --reference <ref>`                                                                              |
+| Renewal, subscription callback only  | add `--subscription-only` to `renew` or `renew-fails` (U4)                                                   |
+| Refund from Paymob's dashboard       | `refund --reference <ref> [--amount <EGP>]` or `--transaction <id>` (default: all that is left)              |
+| Cancel from Paymob's dashboard       | `cancel --reference <ref>` or `--subscription <id>`                                                          |
+| Suspend or resume from the dashboard | `suspend --reference <ref>` or `resume --reference <ref>` (`--subscription <id>` works too)                  |
+| A subscription no gift knows         | `stranger [--amount <EGP>]` (no callback: only the daily check finds it)                                     |
+| Run the daily monthly check now      | `check-subscriptions`                                                                                        |
+| Lose callbacks                       | `lose [--count <n>]`: the next n are never sent                                                              |
+| Delay callbacks                      | `delay --seconds <s> [--count <n>]`                                                                          |
+| Reorder callbacks                    | `hold --count <n>`, play the events, then `release --reverse` (newest first)                                 |
+| Send held callbacks in order         | `release`                                                                                                    |
+| Repeat a callback                    | `repeat --callback <id> [--times <n>]` (IDs from `callbacks`; a lost or held one is sent for the first time) |
+| Back to normal delivery              | `send`                                                                                                       |
+| Fail the client's next call          | `fail-next-call --code TEMPORARY [--method refund] [--after-effect]`                                         |
+| Wrongly signed callback              | `bad-signature --reference <ref>` (prints the route's status; it must be 403)                                |
+| Look at the fake                     | `state`, `callbacks`, `calls` (each takes `--limit <n>`)                                                     |
 
 `--after-effect` makes the call act first and then lose its answer, like a
 timeout after Paymob acted (R4). Starting a payment or subscription then

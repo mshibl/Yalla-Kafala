@@ -69,8 +69,11 @@ the language the donor used on the form (`donations.language`).
   A `manage_link` row fails with `no_manage_link` until then.
 - A mail about a test or fake payment says so (subject, banner and note).
 
-Who queues `renewal_failed`, `stopped` and `manage_link` rows: plan items 13
-and 14 (YKPAY-17 to YKPAY-19).
+`renewal_failed` rows are queued by applyTransaction when a declined renewal
+makes a gift `payment_failed` (YKPAY-19, `enqueueRenewalFailedEmail`): one
+per failure period, keyed by the gift's last successful payment
+(`renewalFailedEmailKey`). `stopped` and `manage_link` rows: plan item 13
+(YKPAY-17, YKPAY-18).
 
 **Preview:** `/admin/email-preview` (finance only, `email/preview:templates`)
 shows every template in both languages with made-up data, at phone and

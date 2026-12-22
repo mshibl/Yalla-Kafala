@@ -61,6 +61,19 @@ export function voidEmailKey(donationId: string): string {
   return `void:${donationId}`;
 }
 
+/**
+ * The outbox key for a failed renewal: one email per failure period (plan
+ * item 14). A period runs from the gift's last successful payment until
+ * the next one, so Paymob's retries in between share the key, and a
+ * failure after a later success gets a new one.
+ */
+export function renewalFailedEmailKey(
+  monthlyGiftId: string,
+  lastPaidAt: number | undefined,
+): string {
+  return `renewal_failed:${monthlyGiftId}:${lastPaidAt ?? "never"}`;
+}
+
 /** The outbox key for a staff alert. */
 export function staffAlertEmailKey(alertId: string): string {
   return `staff_alert:${alertId}`;

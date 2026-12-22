@@ -48,6 +48,8 @@ export const subscriptionTriggerValidator = v.union(
   v.literal("Successful Transaction"),
   v.literal("Failed Transaction"),
   v.literal("canceled"),
+  v.literal("suspended"),
+  v.literal("resumed"),
 );
 
 /**

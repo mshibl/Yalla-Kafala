@@ -18,7 +18,11 @@ import {
 } from "../lib/monthlyGiftRules";
 import { newDonationReference } from "../lib/reference";
 import { internal } from "../_generated/api";
-import { enqueueDonationEmail, insertStaffAlert } from "../email/outbox";
+import {
+  enqueueDonationEmail,
+  enqueueRenewalFailedEmail,
+  insertStaffAlert,
+} from "../email/outbox";
 import type { PaymobTransaction } from "../paymob/client";
 import {
   FAKE_CARD_INTEGRATION_ID,
@@ -63,8 +67,9 @@ import type {
 // - A donation with a monthly gift moves the gift too, by the pure rules in
 //   convex/lib/monthlyGiftRules.ts: the first payment paid makes it
 //   `active`, a renewal paid keeps it so, a renewal declined makes it
-//   `payment_failed`. A charge on a gift that is stopping or ended is
-//   recorded and alerted (R5).
+//   `payment_failed` and queues the donor's renewal-failed email, one per
+//   failure period (plan item 14). A later success restores the gift. A
+//   charge on a gift that is stopping or ended is recorded and alerted (R5).
 // - A renewal has no reference of ours. convex/donations/monthly.ts reads
 //   every transaction of a linked subscription and calls this with the
 //   gift (`monthlyGiftId`): a transaction no donation has yet becomes a new
@@ -582,13 +587,21 @@ export const applyTransaction = internalMutation({
         to === "failed" &&
         paidRow.kind === "monthly_renewal"
       ) {
-        await applyGiftFact(
+        const decision = await applyGiftFact(
           ctx,
           giftId,
           { type: "renewal_failed", failedAt: at },
           note,
           now,
         );
+        // The donor hears once per failure period (plan item 14): Paymob's
+        // retries in the same period share the outbox key.
+        if (decision?.kind === "change" && decision.to === "payment_failed") {
+          const gift = await ctx.db.get(giftId);
+          if (gift) {
+            await enqueueRenewalFailedEmail(ctx, gift, paidRow._id, now);
+          }
+        }
       }
     };
 

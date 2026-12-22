@@ -55,6 +55,7 @@ import type * as paymob_real from "../paymob/real.js";
 import type * as paymob_reconcile from "../paymob/reconcile.js";
 import type * as paymob_signature from "../paymob/signature.js";
 import type * as paymob_simulate from "../paymob/simulate.js";
+import type * as paymob_subscriptionCheck from "../paymob/subscriptionCheck.js";
 import type * as paymob_webhook from "../paymob/webhook.js";
 import type * as resources_mutations from "../resources/mutations.js";
 import type * as resources_queries from "../resources/queries.js";
@@ -115,6 +116,7 @@ declare const fullApi: ApiFromModules<{
   "paymob/reconcile": typeof paymob_reconcile;
   "paymob/signature": typeof paymob_signature;
   "paymob/simulate": typeof paymob_simulate;
+  "paymob/subscriptionCheck": typeof paymob_subscriptionCheck;
   "paymob/webhook": typeof paymob_webhook;
   "resources/mutations": typeof resources_mutations;
   "resources/queries": typeof resources_queries;

@@ -40,6 +40,10 @@ export const SUBSCRIPTION_TRIGGERS = [
   "Successful Transaction",
   "Failed Transaction",
   "canceled",
+  // Paymob's docs list suspended and resumed triggers (checked 22 Dec 2026);
+  // the exact spelling Paymob sends is unchecked.
+  "suspended",
+  "resumed",
 ] as const;
 export type SubscriptionTrigger = (typeof SUBSCRIPTION_TRIGGERS)[number];
 

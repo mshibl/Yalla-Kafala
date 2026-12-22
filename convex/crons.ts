@@ -32,6 +32,18 @@ crons.daily(
   {},
 );
 
+// Read every live monthly subscription back from Paymob and fix what
+// differs (plan item 14, convex/paymob/subscriptionCheck.ts): missed
+// payments, cancelled or suspended there, live there but ended here, and
+// subscriptions on our plan that no gift knows. 02:00 UTC, after the
+// re-read above.
+crons.daily(
+  "check monthly subscriptions",
+  { hourUTC: 2, minuteUTC: 0 },
+  internal.paymob.subscriptionCheck.dailySubscriptionCheck,
+  {},
+);
+
 // Transactional email (plan item 16, convex/email/outbox.ts): hand due
 // outbox rows to the sender. Does nothing while EMAIL_MODE is missing.
 crons.interval(

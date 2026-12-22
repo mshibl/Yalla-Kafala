@@ -304,6 +304,61 @@ export const cancel = internalAction({
 });
 
 /**
+ * A monthly gift suspended (or, with `resume`, resumed) in Paymob's
+ * dashboard (queues "suspended" or "resumed"). With `lose` first, only the
+ * daily check sees it (plan item 14).
+ */
+export const suspend = internalAction({
+  args: {
+    reference: v.optional(v.string()),
+    subscriptionId: v.optional(v.string()),
+    resume: v.optional(v.boolean()),
+  },
+  returns: v.boolean(),
+  handler: async (
+    ctx,
+    { reference, subscriptionId, resume },
+  ): Promise<boolean> => {
+    assertFakeMode();
+    const resolved = await ctx.runQuery(internal.paymob.simulate.resolve, {
+      reference,
+      subscriptionId,
+    });
+    if (!resolved.subscriptionId) {
+      throw new Error("PAYMOB_FAKE_NO_SUBSCRIPTION");
+    }
+    return await ctx.runMutation(
+      internal.paymob.fake.setSubscriptionSuspended,
+      {
+        subscriptionId: resolved.subscriptionId,
+        resume: resume === true,
+      },
+    );
+  },
+});
+
+/**
+ * A subscription on our plan that no gift knows, with no callback: the
+ * daily check must find and alert it (plan item 14).
+ */
+export const stranger = internalAction({
+  args: { amountPiastres: v.optional(v.number()) },
+  returns: v.object({ subscriptionId: v.string(), transactionId: v.string() }),
+  handler: async (
+    ctx,
+    { amountPiastres },
+  ): Promise<{ subscriptionId: string; transactionId: string }> => {
+    assertFakeMode();
+    return await ctx.runMutation(internal.paymob.fake.strangerSubscription, {
+      amountPiastres:
+        amountPiastres === undefined
+          ? MIN_DONATION_PIASTRES
+          : piastres(amountPiastres),
+    });
+  },
+});
+
+/**
  * Posts a transaction callback signed with a wrong secret to our route
  * and returns the status (the route must refuse it, R1). Uses the
  * reference's last payment, or the given transaction.

@@ -10,6 +10,7 @@ import {
   emailRetryWait,
   paidEmailKey,
   refundEmailKey,
+  renewalFailedEmailKey,
   resendIdempotencyKey,
   staffAlertEmailKey,
   voidEmailKey,
@@ -128,6 +129,30 @@ export async function enqueueDonationEmail(
       amountPiastres: donation.amountPiastres,
     });
   }
+}
+
+/**
+ * Queues the donor's "this month's payment didn't go through" email for a
+ * gift that a declined renewal just made `payment_failed` (plan item 14),
+ * about the failed renewal's donation. One per failure period, by its key
+ * (renewalFailedEmailKey). The template promises no retry date (U6).
+ */
+export async function enqueueRenewalFailedEmail(
+  ctx: MutationCtx,
+  gift: Doc<"monthlyGifts">,
+  donationId: Id<"donations">,
+  now: number,
+): Promise<void> {
+  await enqueueEmail(ctx, {
+    kind: "renewal_failed",
+    to: "donor",
+    dedupeKey: renewalFailedEmailKey(gift._id, gift.lastPaidAt),
+    mode: gift.mode,
+    language: gift.language,
+    donationId,
+    amountPiastres: gift.amountPiastres,
+    eventAt: now,
+  });
 }
 
 /**

@@ -45,7 +45,20 @@ import { paymobModeValidator } from "./validators";
 //   cancelled at once (R5) and alerted. A cancel whose outcome is unknown is
 //   tried again (cancel reads the state first, so it is never sent twice
 //   for a cancelled subscription), then alerted as `stop_overdue`.
-// - A subscription no gift knows about is alerted once (`unknown_subscription`).
+// - A live subscription no gift knows about is alerted once
+//   (`unknown_subscription`).
+//
+// Differences with Paymob, fixed whenever a subscription is read (its
+// callback, or the daily check in convex/paymob/subscriptionCheck.ts,
+// plan item 14):
+// - Payments we missed: every transaction is applied (above).
+// - Cancelled on Paymob, live here: the gift ends (stop reason `paymob`)
+//   and staff are alerted.
+// - Suspended on Paymob, active here: the gift is `payment_failed` (a
+//   later payment restores it) and staff are alerted. Paymob can resume a
+//   suspended subscription, so it isn't treated as a stop.
+// - Active or suspended on Paymob, ended here: cancelled again (R5) and
+//   alerted.
 
 /** Waits before checkLink looks again when the subscription isn't found. */
 export const LINK_RETRY_WAITS_MS = [30 * 60 * 1000, 3 * 60 * 60 * 1000];
@@ -56,6 +69,8 @@ export const STRAY_CANCEL_WAITS_MS = [
   60 * 60 * 1000,
   6 * 60 * 60 * 1000,
 ];
+
+const CANCEL_CONFIRMED = { type: "cancel_confirmed" } as const;
 
 /** What linking a subscription found. */
 const linkResultValidator = v.union(
@@ -109,11 +124,15 @@ async function giftOfFirstPayment(
   return await ctx.db.get(donation.monthlyGiftId);
 }
 
-/** One alert per subscription and kind, ever. */
+/** One alert per subscription, kind and detail, ever. */
 async function raiseSubscriptionAlert(
   ctx: MutationCtx,
   alert: {
-    kind: "unknown_subscription" | "stop_overdue" | "mismatch";
+    kind:
+      | "unknown_subscription"
+      | "stop_overdue"
+      | "mismatch"
+      | "subscription_for_stopped_gift";
     mode: PaymobMode;
     subscriptionId: string;
     monthlyGiftId?: Id<"monthlyGifts">;
@@ -126,7 +145,13 @@ async function raiseSubscriptionAlert(
       q.eq("paymobSubscriptionId", alert.subscriptionId),
     )
     .collect();
-  if (earlier.some((row) => row.kind === alert.kind)) return;
+  if (
+    earlier.some(
+      (row) => row.kind === alert.kind && row.detail === alert.detail,
+    )
+  ) {
+    return;
+  }
   await insertStaffAlert(ctx, {
     kind: alert.kind,
     mode: alert.mode,
@@ -168,15 +193,62 @@ export const linkSubscription = internalMutation({
       if (known.mode !== mode) {
         return { kind: "conflict", monthlyGiftId: known._id };
       }
-      // Paymob confirms the cancel of a gift being stopped (R5).
-      if (subscriptionState === "canceled" && known.state === "stopping") {
+      const live = known.state === "active" || known.state === "payment_failed";
+      const note = { subscriptionId };
+      if (subscriptionState === "canceled") {
+        // Paymob confirms the cancel of a gift being stopped (R5).
+        if (known.state === "stopping") {
+          await applyGiftFact(ctx, known._id, CANCEL_CONFIRMED, note, now);
+        } else if (live) {
+          // Cancelled on Paymob (its dashboard, or a lost "canceled"
+          // callback): nothing more will be charged, so the gift ends.
+          await applyGiftFact(
+            ctx,
+            known._id,
+            { type: "stop_requested", reason: "paymob" },
+            note,
+            now,
+          );
+          await applyGiftFact(ctx, known._id, CANCEL_CONFIRMED, note, now);
+          await raiseSubscriptionAlert(ctx, {
+            kind: "mismatch",
+            mode,
+            subscriptionId,
+            monthlyGiftId: known._id,
+            detail: "canceled_on_paymob",
+          });
+        }
+        return { kind: "linked", monthlyGiftId: known._id };
+      }
+      // Still live on Paymob but ended here: stop it again and alert (R5,
+      // plan item 14). A stopping gift's own stop retries handle it.
+      if (known.state === "ended") {
+        await raiseSubscriptionAlert(ctx, {
+          kind: "subscription_for_stopped_gift",
+          mode,
+          subscriptionId,
+          monthlyGiftId: known._id,
+          detail: `${subscriptionState}_on_paymob_after_end`,
+        });
+        return { kind: "cancel", monthlyGiftId: known._id };
+      }
+      // Suspended on Paymob: nothing is charged, so the gift shows failed
+      // until a payment restores it. Paymob can resume it: not a stop.
+      if (subscriptionState === "suspended" && known.state === "active") {
         await applyGiftFact(
           ctx,
           known._id,
-          { type: "cancel_confirmed" },
-          { subscriptionId },
+          { type: "subscription_suspended", at: now },
+          note,
           now,
         );
+        await raiseSubscriptionAlert(ctx, {
+          kind: "mismatch",
+          mode,
+          subscriptionId,
+          monthlyGiftId: known._id,
+          detail: "suspended_on_paymob",
+        });
       }
       return { kind: "linked", monthlyGiftId: known._id };
     }
@@ -185,6 +257,8 @@ export const linkSubscription = internalMutation({
       ? await giftOfFirstPayment(ctx, initialTransaction)
       : null;
     if (!gift) {
+      // A cancelled stranger charges nobody: only a live one is alerted.
+      if (subscriptionState === "canceled") return { kind: "unknown" };
       await raiseSubscriptionAlert(ctx, {
         kind: "unknown_subscription",
         mode,
@@ -548,6 +622,37 @@ export const syncById = internalAction({
         code: errorCode(error),
       });
     }
+    return null;
+  },
+});
+
+/**
+ * The daily check (plan item 14) couldn't read a live gift's subscription
+ * because Paymob says it doesn't exist or isn't ours (R7): nobody can
+ * stop it from here, so staff are alerted once per code.
+ */
+export const subscriptionUnreadable = internalMutation({
+  args: {
+    mode: paymobModeValidator,
+    subscriptionId: v.string(),
+    code: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { mode, subscriptionId, code }) => {
+    const gift = await ctx.db
+      .query("monthlyGifts")
+      .withIndex("by_paymob_subscription", (q) =>
+        q.eq("paymobSubscriptionId", subscriptionId),
+      )
+      .first();
+    if (!gift || gift.mode !== mode) return null;
+    await raiseSubscriptionAlert(ctx, {
+      kind: "mismatch",
+      mode,
+      subscriptionId,
+      monthlyGiftId: gift._id,
+      detail: `subscription_unreadable:${code}`,
+    });
     return null;
   },
 });

@@ -436,23 +436,27 @@ export const ensurePlanRow = internalMutation({
   returns: v.null(),
   handler: async (ctx) => {
     assertFakeMode();
-    const existing = await ctx.db
-      .query("paymobPlans")
-      .withIndex("by_paymob_plan", (q) => q.eq("paymobPlanId", FAKE_PLAN_ID))
-      .first();
-    if (existing) return null;
-    await ctx.db.insert("paymobPlans", {
-      mode: "fake",
-      paymobPlanId: FAKE_PLAN.paymobPlanId,
-      name: FAKE_PLAN.name,
-      integrationId: FAKE_PLAN.integrationId,
-      intervalDays: FAKE_PLAN.intervalDays,
-      useTransactionAmount: FAKE_PLAN.useTransactionAmount,
-      createdAt: Date.now(),
-    });
+    await savePlanRow(ctx);
     return null;
   },
 });
+
+async function savePlanRow(ctx: MutationCtx): Promise<void> {
+  const existing = await ctx.db
+    .query("paymobPlans")
+    .withIndex("by_paymob_plan", (q) => q.eq("paymobPlanId", FAKE_PLAN_ID))
+    .first();
+  if (existing) return;
+  await ctx.db.insert("paymobPlans", {
+    mode: "fake",
+    paymobPlanId: FAKE_PLAN.paymobPlanId,
+    name: FAKE_PLAN.name,
+    integrationId: FAKE_PLAN.integrationId,
+    intervalDays: FAKE_PLAN.intervalDays,
+    useTransactionAmount: FAKE_PLAN.useTransactionAmount,
+    createdAt: Date.now(),
+  });
+}
 
 /** Opens a checkout: an intention and its Paymob-like order ID. */
 export const openIntention = internalMutation({
@@ -777,6 +781,75 @@ export const cancelSubscription = internalMutation({
       trigger: "canceled",
     });
     return true;
+  },
+});
+
+/**
+ * Suspends (or, with `resume`, resumes) a fake subscription, as Paymob's
+ * dashboard can, and queues the "suspended" or "resumed" callback. Returns
+ * false when it is cancelled or already in that state.
+ */
+export const setSubscriptionSuspended = internalMutation({
+  args: { subscriptionId: v.string(), resume: v.boolean() },
+  returns: v.boolean(),
+  handler: async (ctx, { subscriptionId, resume }) => {
+    assertFakeMode();
+    const sub = await ctx.db
+      .query("paymobFakeSubscriptions")
+      .withIndex("by_subscription", (q) =>
+        q.eq("subscriptionId", subscriptionId),
+      )
+      .first();
+    const to = resume ? "active" : "suspended";
+    if (!sub || sub.state === "canceled" || sub.state === to) return false;
+    await ctx.db.patch(sub._id, { state: to });
+    await queueFakeCallback(ctx, {
+      kind: "subscription",
+      subscriptionId,
+      trigger: resume ? "resumed" : "suspended",
+    });
+    return true;
+  },
+});
+
+/**
+ * A subscription on our plan that no gift of ours knows (plan item 14):
+ * a paid first payment with no reference of ours, then an active
+ * subscription. No callback is queued, so only the daily check finds it.
+ */
+export const strangerSubscription = internalMutation({
+  args: { amountPiastres: v.int64() },
+  returns: v.object({ subscriptionId: v.string(), transactionId: v.string() }),
+  handler: async (ctx, { amountPiastres }) => {
+    assertFakeMode();
+    if (amountPiastres <= 0n) throw new Error("PAYMOB_FAKE_BAD_AMOUNT");
+    await savePlanRow(ctx);
+    const tx = await insertTransaction(ctx, {
+      paymobOrderId: await nextFakeId(ctx),
+      amountPiastres,
+      success: true,
+      pending: false,
+      sourceType: "card",
+      integrationId: FAKE_CARD_INTEGRATION_ID,
+      refundedPiastres: 0n,
+      isVoided: false,
+      isRefund: false,
+    });
+    const subscriptionId = await nextFakeId(ctx);
+    const now = Date.now();
+    await ctx.db.insert("paymobFakeSubscriptions", {
+      subscriptionId,
+      paymobPlanId: FAKE_PLAN_ID,
+      integrationId: FAKE_MOTO_INTEGRATION_ID,
+      state: "active",
+      amountPiastres,
+      initialTransactionId: tx.transactionId,
+      startsAt: now,
+      nextBillingAt: now + RENEWAL_MS,
+      createdAt: now,
+    });
+    await ctx.db.patch(tx._id, { subscriptionId });
+    return { subscriptionId, transactionId: tx.transactionId };
   },
 });
 

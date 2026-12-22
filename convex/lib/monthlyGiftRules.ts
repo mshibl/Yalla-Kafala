@@ -12,7 +12,8 @@
  * | ---------------- | ------------------------------------------------- |
  * | `pending`        | `active` (first payment, or any renewal, is paid) |
  * | `pending`        | `ended` (abandoned: never paid, no subscription)  |
- * | `active`         | `payment_failed`, `stopping`                      |
+ * | `active`         | `payment_failed` (renewal declined, or suspended  |
+ * |                  | on Paymob), `stopping`                            |
  * | `payment_failed` | `active` (a later success wins), `stopping`       |
  * | `stopping`       | `ended` (Paymob confirmed the cancel, R5)         |
  * | `ended`          | none                                              |
@@ -41,7 +42,11 @@ export const MONTHLY_GIFT_STOP_REASONS = [
   "staff",
   /** A new gift replaced this one (changed amount or card) and was paid. */
   "replaced",
-  /** The daily check found Paymob cancelled or suspended it. */
+  /**
+   * Paymob cancelled it (its dashboard, or a lost "canceled" callback found
+   * by the daily check). A suspension is not a stop: see
+   * `subscription_suspended`.
+   */
   "paymob",
 ] as const;
 export type MonthlyGiftStopReason = (typeof MONTHLY_GIFT_STOP_REASONS)[number];
@@ -89,6 +94,13 @@ export type MonthlyGiftFact =
   | { type: "renewal_paid"; paidAt: number; nextChargeAt?: number }
   /** A renewal was declined. */
   | { type: "renewal_failed"; failedAt: number }
+  /**
+   * Paymob shows the subscription suspended while the gift is live (the
+   * daily check, plan item 14). It charges nothing while suspended, so the
+   * gift is `payment_failed` until a later payment restores it. Paymob can
+   * resume a suspended subscription, so it is not a stop.
+   */
+  | { type: "subscription_suspended"; at: number }
   /** A Paymob subscription was found for this gift (plan item 12). */
   | { type: "subscription_linked"; subscriptionId: string; mode: PaymobMode }
   /** Someone asked to stop the gift; Paymob has not confirmed yet. */
@@ -249,6 +261,20 @@ export function decideMonthlyGift(
       }
       return move(from, "payment_failed", {
         lastFailedAt: fact.failedAt,
+        updatedAt: now,
+      });
+    }
+
+    case "subscription_suspended": {
+      // Only a live, charging gift changes; a repeat finds it failed.
+      if (from !== "active")
+        return same(from === "payment_failed" ? "repeat" : "not_live");
+      // A payment newer than the suspension already shows it charging.
+      if (row.lastPaidAt !== undefined && fact.at <= row.lastPaidAt) {
+        return same("older_than_last_success");
+      }
+      return move(from, "payment_failed", {
+        lastFailedAt: later(row.lastFailedAt, fact.at),
         updatedAt: now,
       });
     }
