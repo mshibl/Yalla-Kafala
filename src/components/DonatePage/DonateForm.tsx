@@ -32,11 +32,12 @@ export const PRESET_AMOUNTS = [100, 250, 500, 1000] as const;
 const DEFAULT_PRESET = 250;
 
 /**
- * How often the donor gives. One-time only for now: YKPAY-16 adds "monthly"
- * here (by card only), and the choice appears as soon as there are two.
+ * How often the donor gives (plan item 10, 12). Monthly is by card only:
+ * the server refuses it by wallet (MONTHLY_CARD_ONLY), and the form says so
+ * with the amount, the 30 days and how to stop.
  */
-type GiftKind = "once";
-const GIFT_KINDS: readonly GiftKind[] = ["once"];
+type GiftKind = "once" | "monthly";
+const GIFT_KINDS: readonly GiftKind[] = ["once", "monthly"];
 
 type Field = "amount" | "name" | "email" | "phone" | "consent";
 
@@ -44,9 +45,12 @@ const copy = {
   en: {
     title: "Donate online",
     intro:
-      "Give in Egyptian pounds by card or mobile wallet. You finish on Paymob's secure payment page.",
+      "Give in Egyptian pounds by card or mobile wallet, once or every month. You finish on Paymob's secure payment page.",
     kindLegend: "How often",
-    kinds: { once: "One time" },
+    kinds: { once: "One time", monthly: "Monthly" },
+    monthlyCardOnly: "Monthly donations are by card only.",
+    monthlyTerms: (amount: string | null) =>
+      `${amount ? `Your card is charged ${amount} EGP today, then every 30 days.` : "Your card is charged today, then every 30 days, the same amount each time."} Stop any time with the link in your receipt email. To give by mobile wallet, choose One time.`,
     amountLegend: "Amount",
     currency: "EGP",
     otherAmount: "Other amount",
@@ -61,6 +65,8 @@ const copy = {
     newTab: "(opens in a new tab)",
     submit: "Donate",
     submitAmount: (amount: string) => `Donate ${amount} EGP`,
+    submitMonthly: "Donate monthly",
+    submitAmountMonthly: (amount: string) => `Donate ${amount} EGP monthly`,
     submitting: "Opening secure payment…",
     secure: "Secure payment through Paymob",
     otherWays: "Other ways to give",
@@ -78,9 +84,12 @@ const copy = {
   ar: {
     title: "تبرّع إلكترونياً",
     intro:
-      "تبرّع بالجنيه المصري بالبطاقة أو بالمحفظة الإلكترونية. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
+      "تبرّع بالجنيه المصري بالبطاقة أو بالمحفظة الإلكترونية، مرة واحدة أو كل شهر. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
     kindLegend: "نوع التبرع",
-    kinds: { once: "مرة واحدة" },
+    kinds: { once: "مرة واحدة", monthly: "شهري" },
+    monthlyCardOnly: "التبرع الشهري بالبطاقة فقط.",
+    monthlyTerms: (amount: string | null) =>
+      `${amount ? `نخصم ${amount} جنيه من بطاقتك اليوم، ثم كل ٣٠ يومًا.` : "نخصم المبلغ من بطاقتك اليوم، ثم كل ٣٠ يومًا، بالمبلغ نفسه في كل مرة."} يمكنك الإيقاف في أي وقت من الرابط في بريد الإيصال. للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».`,
     amountLegend: "المبلغ",
     currency: "جنيه",
     otherAmount: "مبلغ آخر",
@@ -95,6 +104,8 @@ const copy = {
     newTab: "(تُفتح في علامة تبويب جديدة)",
     submit: "تبرّع",
     submitAmount: (amount: string) => `تبرّع بـ ${amount} جنيه`,
+    submitMonthly: "تبرّع شهريًا",
+    submitAmountMonthly: (amount: string) => `تبرّع بـ ${amount} جنيه شهريًا`,
     submitting: "جارٍ فتح صفحة الدفع الآمنة…",
     secure: "دفع آمن عبر Paymob",
     otherWays: "طرق أخرى للتبرع",
@@ -272,6 +283,9 @@ export default function DonateForm({ locale }: { locale: Locale }) {
           language: locale,
           consent: true,
           key: keyRef.current,
+          frequency: kind,
+          // Monthly is by card only; one time offers card and wallet.
+          ...(kind === "monthly" ? { method: "card" } : {}),
         }),
       });
       const result: unknown = await response.json();
@@ -315,11 +329,18 @@ export default function DonateForm({ locale }: { locale: Locale }) {
   const errorText = (message?: string) =>
     message === undefined ? undefined : text(message);
 
+  const shownAmount = amountCheck?.ok
+    ? numberFormat.format(amountCheck.pounds)
+    : null;
   const submitLabel = submitting
     ? t.submitting
-    : amountCheck?.ok
-      ? t.submitAmount(numberFormat.format(amountCheck.pounds))
-      : t.submit;
+    : kind === "monthly"
+      ? shownAmount
+        ? t.submitAmountMonthly(shownAmount)
+        : t.submitMonthly
+      : shownAmount
+        ? t.submitAmount(shownAmount)
+        : t.submit;
 
   return (
     <form
@@ -349,7 +370,13 @@ export default function DonateForm({ locale }: { locale: Locale }) {
                   name={id("kind")}
                   value={value}
                   checked={kind === value}
-                  onChange={() => setKind(value)}
+                  onChange={() => {
+                    setKind(value);
+                    if (formError) setFormError(null);
+                  }}
+                  aria-describedby={
+                    value === "monthly" ? id("monthly-note") : undefined
+                  }
                   className="peer sr-only"
                 />
                 <span className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-semibold text-gray-700 transition-colors peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">
@@ -358,6 +385,15 @@ export default function DonateForm({ locale }: { locale: Locale }) {
               </label>
             ))}
           </div>
+          {kind === "monthly" && (
+            <div
+              id={id("monthly-note")}
+              className="mt-3 rounded-xl border border-[#EDE4EF] bg-white px-4 py-3 text-sm text-gray-700"
+            >
+              <p className="font-semibold text-gray-900">{t.monthlyCardOnly}</p>
+              <p className="mt-1">{t.monthlyTerms(shownAmount)}</p>
+            </div>
+          )}
         </fieldset>
       )}
 

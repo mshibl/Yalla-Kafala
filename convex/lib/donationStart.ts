@@ -33,6 +33,8 @@ export const DONATION_START_CODES = [
   "IN_PROGRESS",
   /** This form's donation was already paid. */
   "ALREADY_PAID",
+  /** A monthly gift asked for by mobile wallet: monthly is by card only. */
+  "MONTHLY_CARD_ONLY",
 ] as const;
 
 export type DonationStartCode = (typeof DONATION_START_CODES)[number];
@@ -50,7 +52,12 @@ export const DONATION_START_STATUS: Readonly<
   INVALID_FORM: 400,
   IN_PROGRESS: 409,
   ALREADY_PAID: 409,
+  MONTHLY_CARD_ONLY: 400,
 };
+
+/** How often the donor gives (plan item 12: monthly is by card only). */
+export const DONATION_FREQUENCIES = ["once", "monthly"] as const;
+export type DonationFrequency = (typeof DONATION_FREQUENCIES)[number];
 
 export function isDonationStartCode(
   value: unknown,
@@ -107,10 +114,21 @@ export function cleanDonorPhone(raw: string): string {
 export const DONOR_NAME_MAX = 100;
 export const DONOR_EMAIL_MAX = 254;
 
-/** What the endpoint takes. Monthly gifts arrive with YKPAY-16. */
+/** What the endpoint takes. */
 export type DonationStartForm = {
   /** Whole pounds, at least 5. */
   amountPounds: number;
+  /**
+   * `once` (the default when missing) or `monthly`: a monthly gift on the
+   * shared 30-day plan, whose renewals repeat this amount (U2, unchecked).
+   */
+  frequency: DonationFrequency;
+  /**
+   * The method the donor chose, when the form sends one. A one-time
+   * checkout offers card and wallet whatever this says (U8); a monthly gift
+   * is card only, so `wallet` with `monthly` is refused (MONTHLY_CARD_ONLY).
+   */
+  method?: "card" | "wallet";
   name: string;
   /** Lowercased and trimmed. */
   email: string;
@@ -200,10 +218,24 @@ export function checkDonationForm(raw: unknown): DonationFormCheck {
   if (typeof key !== "string" || !KEY_PATTERN.test(key)) {
     return { ok: false, code: "INVALID_FORM" };
   }
+  const frequency = body.frequency ?? "once";
+  if (frequency !== "once" && frequency !== "monthly") {
+    return { ok: false, code: "INVALID_FORM" };
+  }
+  const method = body.method;
+  if (method !== undefined && method !== "card" && method !== "wallet") {
+    return { ok: false, code: "INVALID_FORM" };
+  }
+  // Wallets can't renew by themselves (plan item 15, owner 22 Dec 2026).
+  if (frequency === "monthly" && method === "wallet") {
+    return { ok: false, code: "MONTHLY_CARD_ONLY" };
+  }
   return {
     ok: true,
     form: {
       amountPounds: amount.pounds,
+      frequency,
+      ...(method === undefined ? {} : { method }),
       name,
       email,
       phone,
@@ -235,6 +267,8 @@ export type KeyedAttempt = {
   donationState: string;
   amountPiastres: bigint;
   donorEmail: string;
+  /** The row's donation kind: `one_time` or `monthly_first`. */
+  frequency: DonationFrequency;
   createdAt: number;
   expiresAt?: number;
   hasCheckoutUrl: boolean;
@@ -260,14 +294,16 @@ const SETTLED_STATES = new Set([
 /** Decide from the newest row with this key. Pure. */
 export function decideKeyedAttempt(
   latest: KeyedAttempt | null,
-  form: { amountPiastres: bigint; email: string },
+  form: { amountPiastres: bigint; email: string; frequency: DonationFrequency },
   now: number,
 ): KeyedDecision {
   if (latest === null) return { kind: "new" };
-  // A changed form under the same key is a new donation, not a repeat.
+  // A changed form under the same key is a new donation, not a repeat:
+  // switching between one-time and monthly too.
   if (
     latest.amountPiastres !== form.amountPiastres ||
-    latest.donorEmail !== form.email
+    latest.donorEmail !== form.email ||
+    latest.frequency !== form.frequency
   ) {
     return { kind: "new" };
   }

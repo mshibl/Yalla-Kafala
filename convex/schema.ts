@@ -349,6 +349,7 @@ export default defineSchema({
     .index("by_donation", ["donationId"])
     .index("by_monthly_gift", ["monthlyGiftId"])
     .index("by_paymob_transaction", ["paymobTransactionId"])
+    .index("by_paymob_subscription", ["paymobSubscriptionId"])
     .index("by_created", ["createdAt"]),
 
   // Transactional email (plan item 16, convex/email/). A row is inserted in

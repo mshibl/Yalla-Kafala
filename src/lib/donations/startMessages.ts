@@ -46,4 +46,8 @@ export const DONATION_START_MESSAGES: Readonly<
     en: "This donation has already been received. Thank you! Reload the page to make another one.",
     ar: "تم استلام هذا التبرع بالفعل. شكرًا لك! أعد تحميل الصفحة لتتبرع مرة أخرى.",
   },
+  MONTHLY_CARD_ONLY: {
+    en: "Monthly donations are by card only. To give by mobile wallet, choose One time.",
+    ar: "التبرع الشهري بالبطاقة فقط. للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».",
+  },
 };

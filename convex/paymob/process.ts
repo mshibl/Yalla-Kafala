@@ -8,8 +8,10 @@ import {
 } from "../_generated/server";
 import {
   type ApplyResult,
+  raiseTransactionAlert,
   transactionArg,
 } from "../donations/applyTransaction";
+import { syncSubscription } from "../donations/monthly";
 import { donationSettings } from "../donations/settings";
 import { paymobModeValidator } from "../donations/validators";
 import { insertStaffAlert } from "../email/outbox";
@@ -29,8 +31,16 @@ import { PaymobError, PaymobUnavailableError } from "./errors";
 //    up and alerted (`read_back_failed`).
 //
 // A repeat of a callback while its event is still being processed is
-// dropped. A repeat after that reads back again: applyTransaction writes
-// nothing for a transaction and state it already applied.
+// dropped (a subscription's repeat reads the subscription again a minute
+// later, so a renewal it announced isn't missed). A repeat after that
+// reads back again: applyTransaction writes nothing for a transaction and
+// state it already applied.
+//
+// A subscription callback links the subscription to its monthly gift and
+// applies all its transactions (convex/donations/monthly.ts). A renewal's
+// transaction callback that comes before its subscription is read waits
+// (`AWAITS_SUBSCRIPTION`, retried like a failed read) and is alerted as an
+// unmatched payment only when no subscription read ever claims it.
 
 /** The waits before each new read-back try; after the last, an alert. */
 export const READ_BACK_WAITS_MS = [
@@ -46,6 +56,12 @@ export const READ_BACK_WAITS_MS = [
  * action died), so a repeat callback starts it again.
  */
 const STUCK_AFTER_MS = 10 * 60 * 1000;
+
+/** When a repeated subscription callback reads its subscription again. */
+const SUBSCRIPTION_RESYNC_MS = 60 * 1000;
+
+/** readBackFailed's code for a renewal waiting for its subscription. */
+const AWAITS_SUBSCRIPTION = "AWAITS_SUBSCRIPTION";
 
 /** Paymob's IDs are integers; anything else is never stored or read. */
 export function isPaymobId(value: unknown): value is string {
@@ -94,7 +110,18 @@ export const recordCallback = internalMutation({
       .first();
     let eventId = existing?._id;
     if (existing) {
-      if (inFlight(existing, now)) return false;
+      if (inFlight(existing, now)) {
+        if (args.kind === "subscription") {
+          // Its read may have started before the renewal this callback
+          // announces: read the subscription again a little later.
+          await ctx.scheduler.runAfter(
+            SUBSCRIPTION_RESYNC_MS,
+            internal.donations.monthly.syncById,
+            { mode: args.mode, subscriptionId: id },
+          );
+        }
+        return false;
+      }
       await ctx.db.patch(existing._id, {
         status: "received",
         detail: undefined,
@@ -195,6 +222,16 @@ export const readBackFailed = internalMutation({
       nextAttemptAt: undefined,
       processedAt: now,
     });
+    if (code === AWAITS_SUBSCRIPTION && event.transactionId) {
+      // A paid renewal no subscription read ever claimed.
+      await raiseTransactionAlert(ctx, {
+        kind: "unmatched_payment",
+        mode: event.mode,
+        transactionId: event.transactionId,
+        detail: "renewal_without_subscription",
+      });
+      return null;
+    }
     await insertStaffAlert(ctx, {
       kind: "read_back_failed",
       mode: event.mode,
@@ -250,6 +287,15 @@ export const processEvent = internalAction({
           internal.donations.applyTransaction.applyTransaction,
           { transaction: transactionArg(tx), eventId },
         );
+        if (result.outcome === "awaits_subscription") {
+          // A renewal whose subscription isn't read yet: its callback
+          // records it; try this again later, then alert as unmatched.
+          await ctx.runMutation(internal.paymob.process.readBackFailed, {
+            eventId,
+            code: AWAITS_SUBSCRIPTION,
+          });
+          return null;
+        }
         if (result.outcome === "read_parent") {
           // A refund or void: apply the paid transaction's own totals.
           const parent = await paymob.getTransaction(result.transactionId);
@@ -265,12 +311,21 @@ export const processEvent = internalAction({
         const subscriptionId = event.subscriptionId;
         if (!isPaymobId(subscriptionId)) throw new PaymobError("BAD_ID");
         const subscription = await paymob.getSubscription(subscriptionId);
-        // Read back and recorded only: what a monthly gift does with it
-        // comes with YKPAY-16.
+        if (subscription.id !== subscriptionId) {
+          throw new PaymobError("BAD_RESPONSE");
+        }
+        // Links it to its gift and applies ALL its transactions (plan
+        // item 12, convex/donations/monthly.ts).
+        const outcome = await syncSubscription(
+          ctx,
+          paymob,
+          settings.mode,
+          subscription,
+        );
         await ctx.runMutation(internal.paymob.process.finishEvent, {
           eventId,
-          status: "ignored",
-          detail: `subscription_${subscription.state}`,
+          status: outcome.status,
+          detail: outcome.detail,
         });
       }
     } catch (error) {

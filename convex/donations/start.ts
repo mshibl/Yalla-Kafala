@@ -18,10 +18,11 @@ import {
   type DonationStartCode,
 } from "../lib/donationStart";
 import { financeUserId } from "../lib/finance";
+import { decideMonthlyGift } from "../lib/monthlyGiftRules";
 import { DONATION_CURRENCY, wholePoundsToPiastres } from "../lib/money";
 import { newDonationReference } from "../lib/reference";
 import { secretMatches } from "../lib/secrets";
-import { getPaymobClient } from "../paymob/client";
+import { getPaymobClient, type StartPaymentResult } from "../paymob/client";
 import { PaymobError, PaymobUnavailableError } from "../paymob/errors";
 import { donationSettings } from "./settings";
 import {
@@ -30,7 +31,8 @@ import {
   paymobModeValidator,
 } from "./validators";
 
-// Starting a one-time donation (YKPAY plan item 7, R4, R7, R8).
+// Starting a one-time donation (YKPAY plan item 7, R4, R7, R8) or a monthly
+// gift by card (plan item 12, YKPAY-16).
 //
 // Only the Next route `POST /api/donate/start` calls `startDonation`, with
 // the shared secret DONATION_START_SECRET (set on both the Convex deployment
@@ -42,15 +44,26 @@ import {
 //   2. `begin` (one mutation): a repeat of the form's one-time key gets its
 //      checkout back; otherwise the attempt limits, then a new `pending` row
 //      with a new reference and `checkoutState: "creating"`;
-//   3. only then `startPayment`, sent once (R4);
+//   3. only then `startPayment` (one-time: card and wallet) or
+//      `startSubscription` (monthly: card only, on the shared plan), sent
+//      once (R4);
 //   4. `checkoutReady` saves the checkout, or `closeCheckout` closes the row
 //      to new use. A timed-out row keeps its reference and stays `pending`,
 //      so the lookup job (plan item 9) still finds an intention Paymob made.
+//
+// A monthly start saves a `pending` monthly gift and its first donation
+// (kind `monthly_first`) in the same `begin`. The first payment is an
+// ordinary donation; convex/donations/monthly.ts links the subscription to
+// the gift and turns each renewal into a donation. A monthly gift by wallet
+// is refused (MONTHLY_CARD_ONLY): wallets can't renew.
 //
 // Nothing here logs a donor detail, the checkout address or a key (R6).
 
 const formValidator = v.object({
   amountPounds: v.number(),
+  // Optional so an older Next build still starts one-time donations.
+  frequency: v.optional(v.union(v.literal("once"), v.literal("monthly"))),
+  method: v.optional(v.union(v.literal("card"), v.literal("wallet"))),
   name: v.string(),
   email: v.string(),
   phone: v.string(),
@@ -80,8 +93,11 @@ const refuse = (code: DonationStartCode): StartResult => ({ ok: false, code });
 
 /** What the donor sees as the item on Paymob's checkout. */
 const ITEM_NAME = {
-  en: "Donation to Yalla Kafala",
-  ar: "تبرع لـ يلا كفالة",
+  once: { en: "Donation to Yalla Kafala", ar: "تبرع لـ يلا كفالة" },
+  monthly: {
+    en: "Monthly donation to Yalla Kafala",
+    ar: "تبرع شهري لـ يلا كفالة",
+  },
 } as const;
 
 /**
@@ -164,8 +180,10 @@ export const startDonation = action({
     }
 
     const ip = args.clientIp?.trim();
+    const monthly = form.frequency === "monthly";
     const begun = await ctx.runMutation(internal.donations.start.begin, {
       key: form.key,
+      frequency: form.frequency,
       amountPiastres: wholePoundsToPiastres(form.amountPounds),
       name: form.name,
       email: form.email,
@@ -187,23 +205,30 @@ export const startDonation = action({
 
     // The row is saved: now, and only now, Paymob. Sent once (R4).
     try {
-      const started = await paymob.startPayment({
+      const input = {
         reference: begun.reference,
         amount: wholePoundsToPiastres(form.amountPounds),
-        methods: ["card", "wallet"],
-        itemName: ITEM_NAME[form.language],
+        itemName: ITEM_NAME[form.frequency][form.language],
         donor: {
           ...splitDonorName(form.name),
           email: form.email,
           phoneNumber: form.phone,
         },
         redirectionUrl: args.redirectionUrl,
-      });
+      };
+      // Monthly: card only, on the shared plan (ensurePlan finds or makes
+      // it and saves it in paymobPlans). One-time: card and wallet (U8).
+      const started: StartPaymentResult & { paymobPlanId?: string } = monthly
+        ? await paymob.startSubscription(input)
+        : await paymob.startPayment({ ...input, methods: ["card", "wallet"] });
       await ctx.runMutation(internal.donations.start.checkoutReady, {
         donationId: begun.donationId,
         checkoutUrl: started.checkoutUrl,
         paymobIntentionId: started.intentionId,
         paymobOrderId: started.paymobOrderId,
+        ...(started.paymobPlanId !== undefined
+          ? { paymobPlanId: started.paymobPlanId }
+          : {}),
       });
       return {
         ok: true,
@@ -282,6 +307,7 @@ const beginResultValidator = v.union(
 export const begin = internalMutation({
   args: {
     key: v.string(),
+    frequency: v.union(v.literal("once"), v.literal("monthly")),
     amountPiastres: v.int64(),
     name: v.string(),
     email: v.string(),
@@ -308,12 +334,17 @@ export const begin = internalMutation({
             donationState: latest.state,
             amountPiastres: latest.amountPiastres,
             donorEmail: latest.donorEmail,
+            frequency: latest.kind === "one_time" ? "once" : "monthly",
             createdAt: latest.createdAt,
             expiresAt: latest.expiresAt,
             hasCheckoutUrl: latest.checkoutUrl !== undefined,
           }
         : null,
-      { amountPiastres: args.amountPiastres, email: args.email },
+      {
+        amountPiastres: args.amountPiastres,
+        email: args.email,
+        frequency: args.frequency,
+      },
       now,
     );
     if (decision.kind === "reuse" && latest?.checkoutUrl) {
@@ -355,12 +386,31 @@ export const begin = internalMutation({
       await closeRow(ctx, latest._id, "timed_out", "stale_creating", now);
     }
 
+    // A monthly gift: the gift row first, pending until its first payment
+    // is paid; the subscription is linked later (convex/donations/monthly.ts).
+    const monthlyGiftId =
+      args.frequency === "monthly"
+        ? await ctx.db.insert("monthlyGifts", {
+            amountPiastres: args.amountPiastres,
+            currency: DONATION_CURRENCY,
+            donorName: args.name,
+            donorEmail: args.email,
+            donorPhone: args.phone,
+            language: args.language,
+            mode: args.mode,
+            state: "pending",
+            createdAt: now,
+            updatedAt: now,
+          })
+        : undefined;
+
     const reference = newDonationReference();
     const donationId = await ctx.db.insert("donations", {
       reference,
       amountPiastres: args.amountPiastres,
       currency: DONATION_CURRENCY,
-      kind: "one_time",
+      kind: monthlyGiftId ? "monthly_first" : "one_time",
+      ...(monthlyGiftId ? { monthlyGiftId } : {}),
       donorName: args.name,
       donorEmail: args.email,
       donorPhone: args.phone,
@@ -378,11 +428,23 @@ export const begin = internalMutation({
     });
     await ctx.db.insert("donationAudit", {
       donationId,
+      ...(monthlyGiftId ? { monthlyGiftId } : {}),
       action: "start",
       toState: "pending",
       actor: args.startedBy ?? "donor",
       time: now,
     });
+    if (monthlyGiftId) {
+      await ctx.db.patch(monthlyGiftId, { firstDonationId: donationId });
+      await ctx.db.insert("donationAudit", {
+        monthlyGiftId,
+        donationId,
+        action: "monthly_start",
+        toState: "pending",
+        actor: args.startedBy ?? "donor",
+        time: now,
+      });
+    }
     return { kind: "created" as const, donationId, reference };
   },
 });
@@ -394,12 +456,28 @@ export const checkoutReady = internalMutation({
     checkoutUrl: v.string(),
     paymobIntentionId: v.string(),
     paymobOrderId: v.optional(v.string()),
+    /** A monthly gift's plan (Paymob's ID), saved on the gift. */
+    paymobPlanId: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.donationId);
     if (!row) return null;
     const now = Date.now();
+    if (row.monthlyGiftId && args.paymobPlanId) {
+      const plan = await ctx.db
+        .query("paymobPlans")
+        .withIndex("by_paymob_plan", (q) =>
+          q.eq("paymobPlanId", args.paymobPlanId!),
+        )
+        .first();
+      if (plan && plan.mode === row.mode) {
+        await ctx.db.patch(row.monthlyGiftId, {
+          paymobPlanId: plan._id,
+          updatedAt: now,
+        });
+      }
+    }
     await ctx.db.patch(args.donationId, {
       paymobIntentionId: args.paymobIntentionId,
       ...(args.paymobOrderId ? { paymobOrderId: args.paymobOrderId } : {}),
@@ -439,6 +517,25 @@ async function closeRow(
     action: "checkout_closed",
     actor: "system",
     detail: `${reason}:${detail}`,
+    time: now,
+  });
+  // Paymob answered with no intention: a monthly gift can never start from
+  // this row, so it ends. A timed-out one stays pending (it may exist).
+  if (reason === "timed_out") return;
+  const row = await ctx.db.get(donationId);
+  const gift = row?.monthlyGiftId ? await ctx.db.get(row.monthlyGiftId) : null;
+  if (!gift) return;
+  const decision = decideMonthlyGift(gift, { type: "abandoned" }, now);
+  if (decision.kind !== "change") return;
+  await ctx.db.patch(gift._id, decision.patch);
+  await ctx.db.insert("donationAudit", {
+    monthlyGiftId: gift._id,
+    donationId,
+    action: "monthly_abandoned",
+    fromState: decision.from,
+    toState: decision.to,
+    actor: "system",
+    detail: reason,
     time: now,
   });
 }

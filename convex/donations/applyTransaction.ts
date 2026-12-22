@@ -10,6 +10,14 @@ import {
   DONATION_METHODS,
   type DonationMethod,
 } from "../lib/donationRules";
+import {
+  decideMonthlyGift,
+  type MonthlyGiftDecision,
+  type MonthlyGiftFact,
+  type MonthlyGiftRefusal,
+} from "../lib/monthlyGiftRules";
+import { newDonationReference } from "../lib/reference";
+import { internal } from "../_generated/api";
 import { enqueueDonationEmail, insertStaffAlert } from "../email/outbox";
 import type { PaymobTransaction } from "../paymob/client";
 import {
@@ -51,8 +59,22 @@ import type {
 //   read the donation's own paid transaction (`read_parent`) and apply that,
 //   whose refunded amount and void flag are Paymob's totals (R4).
 //
-// Monthly gifts (activating a gift on its first payment, renewals) are
-// YKPAY-16's; this only settles the donation row.
+// Monthly gifts (plan item 12, YKPAY-16):
+// - A donation with a monthly gift moves the gift too, by the pure rules in
+//   convex/lib/monthlyGiftRules.ts: the first payment paid makes it
+//   `active`, a renewal paid keeps it so, a renewal declined makes it
+//   `payment_failed`. A charge on a gift that is stopping or ended is
+//   recorded and alerted (R5).
+// - A renewal has no reference of ours. convex/donations/monthly.ts reads
+//   every transaction of a linked subscription and calls this with the
+//   gift (`monthlyGiftId`): a transaction no donation has yet becomes a new
+//   `monthly_renewal` donation here, then settles like any other.
+// - A renewal's own transaction callback, arriving before its subscription
+//   is read, can't be matched yet: a paid one answers `awaits_subscription`
+//   (MOTO integration, no donation) with no alert, and process.ts tries it
+//   again later; the subscription's callback creates the donation.
+// - The first payment paid on a gift with no subscription yet schedules
+//   the 10-minute link check (monthly.ts checkLink).
 
 /** A transaction read back from Paymob (PaymobTransaction in client.ts). */
 export const paymobTransactionValidator = v.object({
@@ -108,6 +130,11 @@ export const applyResultValidator = v.union(
   v.object({ outcome: v.literal("unmatched") }),
   /** A refund or void: read this transaction (the donation's) and apply it. */
   v.object({ outcome: v.literal("read_parent"), transactionId: v.string() }),
+  /**
+   * A MOTO (renewal) transaction with no donation yet: its subscription
+   * isn't linked or read yet. Try again later; nothing was written.
+   */
+  v.object({ outcome: v.literal("awaits_subscription") }),
 );
 
 export type ApplyResult = Infer<typeof applyResultValidator>;
@@ -129,6 +156,110 @@ export function modeIntegrationIds(settings: DonationSettings): Set<number> {
   const set = new Set([ids.card, ids.wallet]);
   if (ids.moto !== undefined) set.add(ids.moto);
   return set;
+}
+
+/** This mode's MOTO integration, which takes renewals; undefined without one. */
+export function motoIntegrationId(
+  settings: DonationSettings,
+): number | undefined {
+  if (!settings.available) return undefined;
+  if (settings.mode === "fake") return FAKE_MOTO_INTEGRATION_ID;
+  return settings.paymob.integrationIds.moto;
+}
+
+/** How long a first payment waits for its subscription before we look (plan item 12). */
+export const SUBSCRIPTION_LINK_WAIT_MS = 10 * 60 * 1000;
+
+type MonthlyGiftRefusalAlert = Partial<
+  Record<MonthlyGiftRefusal, StaffAlertKind>
+>;
+
+/** The gift refusals that alert staff, and the alert kind each raises. */
+const GIFT_ALERT_KIND: MonthlyGiftRefusalAlert = {
+  mode_mismatch: "mode_mismatch",
+  charge_after_stop: "charge_after_stop",
+  charge_after_end: "charge_after_stop",
+  subscription_for_stopped_gift: "subscription_for_stopped_gift",
+  already_linked: "mismatch",
+  stop_not_requested: "other",
+};
+
+/**
+ * Applies one fact to a monthly gift by the pure rules: writes the change,
+ * or records the refusal and alerts when it matters (R5). Shared with
+ * convex/donations/monthly.ts.
+ */
+export async function applyGiftFact(
+  ctx: MutationCtx,
+  giftId: Id<"monthlyGifts">,
+  fact: MonthlyGiftFact,
+  note: {
+    transactionId?: string;
+    subscriptionId?: string;
+    donationId?: Id<"donations">;
+  },
+  now: number,
+): Promise<MonthlyGiftDecision | null> {
+  const gift = await ctx.db.get(giftId);
+  if (!gift) return null;
+  const decision = decideMonthlyGift(gift, fact, now);
+  const detail = [
+    note.transactionId ? `tx:${note.transactionId}` : null,
+    note.subscriptionId ? `sub:${note.subscriptionId}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (decision.kind === "same") return decision;
+  if (decision.kind === "change") {
+    await ctx.db.patch(giftId, decision.patch);
+    await ctx.db.insert("donationAudit", {
+      monthlyGiftId: giftId,
+      donationId: note.donationId,
+      action: `monthly_${fact.type}`,
+      fromState: decision.from,
+      toState: decision.to,
+      actor: "system",
+      ...(detail ? { detail } : {}),
+      time: now,
+    });
+    return decision;
+  }
+  await ctx.db.insert("donationAudit", {
+    monthlyGiftId: giftId,
+    donationId: note.donationId,
+    action: `refused_monthly_${fact.type}`,
+    fromState: gift.state,
+    actor: "system",
+    detail: detail ? `${decision.reason} ${detail}` : decision.reason,
+    time: now,
+  });
+  const kind = decision.alert ? GIFT_ALERT_KIND[decision.reason] : undefined;
+  if (kind) {
+    const earlier = await ctx.db
+      .query("staffAlerts")
+      .withIndex("by_monthly_gift", (q) => q.eq("monthlyGiftId", giftId))
+      .collect();
+    // One alert per gift, kind and transaction (or subscription), ever.
+    const repeat = earlier.some(
+      (row) =>
+        row.kind === kind &&
+        row.paymobTransactionId === note.transactionId &&
+        row.paymobSubscriptionId === note.subscriptionId,
+    );
+    if (!repeat) {
+      await insertStaffAlert(ctx, {
+        kind,
+        mode: gift.mode,
+        monthlyGiftId: giftId,
+        donationId: note.donationId,
+        paymobTransactionId: note.transactionId,
+        paymobSubscriptionId: note.subscriptionId,
+        detail: decision.reason,
+        createdAt: now,
+      });
+    }
+  }
+  return decision;
 }
 
 /** The refusals that alert staff, and the alert kind each raises. */
@@ -233,9 +364,18 @@ export const applyTransaction = internalMutation({
   args: {
     transaction: paymobTransactionValidator,
     eventId: v.optional(v.id("paymobEvents")),
+    /**
+     * The monthly gift whose subscription this transaction was read from
+     * (convex/donations/monthly.ts). A transaction no donation has yet then
+     * becomes the gift's new renewal donation.
+     */
+    monthlyGiftId: v.optional(v.id("monthlyGifts")),
   },
   returns: applyResultValidator,
-  handler: async (ctx, { transaction: tx, eventId }): Promise<ApplyResult> => {
+  handler: async (
+    ctx,
+    { transaction: tx, eventId, monthlyGiftId },
+  ): Promise<ApplyResult> => {
     const now = Date.now();
 
     const finish = async (status: EventStatus, detail: string) => {
@@ -266,7 +406,91 @@ export const applyTransaction = internalMutation({
       return { outcome: "ignored", detail: "not_this_mode" };
     }
 
-    const donation = await findDonation(ctx, tx);
+    let donation = await findDonation(ctx, tx);
+
+    // A renewal read from its gift's subscription: a new donation for it.
+    if (!donation && monthlyGiftId && !tx.isChild) {
+      if (tx.pending) {
+        // Paymob calls back again when it settles; the next read of the
+        // subscription records it then.
+        await finish("ignored", "pending");
+        return { outcome: "ignored", detail: "pending" };
+      }
+      const gift = await ctx.db.get(monthlyGiftId);
+      if (!gift || gift.mode !== mode) {
+        await finish("ignored", gift ? "gift_mode_mismatch" : "no_gift");
+        return {
+          outcome: "ignored",
+          detail: gift ? "gift_mode_mismatch" : "no_gift",
+        };
+      }
+      const donationId = await ctx.db.insert("donations", {
+        reference: newDonationReference(),
+        // What the gift asked for: a different charge is flagged (R3, U2).
+        amountPiastres: gift.amountPiastres,
+        currency: gift.currency,
+        kind: "monthly_renewal",
+        donorName: gift.donorName,
+        donorEmail: gift.donorEmail,
+        donorPhone: gift.donorPhone,
+        language: gift.language,
+        consentAt: gift.createdAt,
+        mode: gift.mode,
+        state: "pending",
+        paymobTransactionId: tx.id,
+        ...(tx.paymobOrderId ? { paymobOrderId: tx.paymobOrderId } : {}),
+        refundedPiastres: 0n,
+        monthlyGiftId,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await ctx.db.insert("donationAudit", {
+        donationId,
+        monthlyGiftId,
+        action: "renewal_recorded",
+        toState: "pending",
+        actor: "system",
+        detail: `tx:${tx.id}`,
+        time: now,
+      });
+      donation = await ctx.db.get(donationId);
+    }
+
+    // A renewal's transaction callback before its subscription is read:
+    // the subscription's callback (or a later try) records it. No alert.
+    // A declined one is recorded from the subscription's own callback.
+    if (
+      !donation &&
+      !monthlyGiftId &&
+      !tx.isChild &&
+      tx.success &&
+      tx.integrationId === motoIntegrationId(settings)
+    ) {
+      return { outcome: "awaits_subscription" };
+    }
+
+    if (
+      donation &&
+      monthlyGiftId &&
+      donation.monthlyGiftId !== monthlyGiftId &&
+      !tx.isChild
+    ) {
+      // A subscription's transaction already belongs to another donation.
+      await raiseTransactionAlert(ctx, {
+        kind: "mismatch",
+        mode,
+        transactionId: tx.id,
+        donationId: donation._id,
+        detail: "subscription_transaction_of_other_donation",
+      });
+      await finish("ignored", "subscription_transaction_of_other_donation");
+      return {
+        outcome: "ignored",
+        donationId: donation._id,
+        detail: "subscription_transaction_of_other_donation",
+      };
+    }
+
     if (!donation) {
       if (tx.success) {
         await raiseTransactionAlert(ctx, {
@@ -319,6 +543,55 @@ export const applyTransaction = internalMutation({
     const notes: string[] = [];
     let changed = false;
 
+    /** What a donation's new state does to its monthly gift. */
+    const moveGift = async (
+      paidRow: Doc<"donations">,
+      fact: DonationFact,
+      to: string,
+    ) => {
+      const giftId = paidRow.monthlyGiftId;
+      if (!giftId) return;
+      // Paymob's time orders renewals; 0 means it was unreadable.
+      const at = tx.createdAt > 0 ? tx.createdAt : now;
+      const note = { transactionId: tx.id, donationId: paidRow._id };
+      if (fact.type === "paid" && to === "paid") {
+        await applyGiftFact(
+          ctx,
+          giftId,
+          paidRow.kind === "monthly_first"
+            ? { type: "first_payment_paid", paidAt: at }
+            : { type: "renewal_paid", paidAt: at },
+          note,
+          now,
+        );
+        // No subscription yet: look for it in 10 minutes (plan item 12),
+        // also for a gift already stopped, whose subscription is cancelled
+        // at once when found (R5).
+        const gift = await ctx.db.get(giftId);
+        if (paidRow.kind === "monthly_first" && !gift?.paymobSubscriptionId) {
+          await ctx.scheduler.runAfter(
+            SUBSCRIPTION_LINK_WAIT_MS,
+            internal.donations.monthly.checkLink,
+            { monthlyGiftId: giftId, attempt: 0 },
+          );
+        }
+        return;
+      }
+      if (
+        fact.type === "declined" &&
+        to === "failed" &&
+        paidRow.kind === "monthly_renewal"
+      ) {
+        await applyGiftFact(
+          ctx,
+          giftId,
+          { type: "renewal_failed", failedAt: at },
+          note,
+          now,
+        );
+      }
+    };
+
     const apply = async (fact: DonationFact) => {
       const decision: DonationDecision = decideDonation(
         ruleRow(row),
@@ -349,6 +622,9 @@ export const applyTransaction = internalMutation({
           detail: `tx:${tx.id}`,
           time: now,
         });
+        if (row.monthlyGiftId) {
+          await moveGift(row, fact, decision.to);
+        }
         return;
       }
       // Refused: recorded always; flagged and alerted when it matters.

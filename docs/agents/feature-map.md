@@ -129,12 +129,16 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - On the Egypt site, while online donations are open (Convex
   `donations/status:publicStatus`, read in the browser: `PAYMOB_MODE` set and
   `DONATIONS_OPEN` on), the "Donate in Egypt" block starts with the donate form:
-  amount buttons (100, 250, 500, 1,000 EGP) or a typed amount, name, email,
-  mobile number and a consent box, then "Other ways to give" above the three
-  account numbers. One-time only for now. Each wrong field shows its own message
+  a "One time" / "Monthly" choice, amount buttons (100, 250, 500, 1,000 EGP)
+  or a typed amount, name, email, mobile number and a consent box, then
+  "Other ways to give" above the three account numbers. Choosing Monthly shows
+  a note: card only, the amount charged today and every 30 days, stop any
+  time from the link in the receipt email, and "choose One time" to give by
+  wallet; the button reads "Donate 250 EGP monthly". Each wrong field shows its own message
   beside it and keeps what was typed (no amount, under 5 EGP, not whole pounds,
   name, email, phone, consent unticked); refusals from the server (closed, too
-  many attempts, unavailable, being prepared, already paid) show beside the
+  many attempts, unavailable, being prepared, already paid, monthly by card
+  only) show beside the
   button. A valid form goes to the checkout (the fake Paymob page with
   `PAYMOB_MODE=fake`). The US site's "Donate in Egypt" block shows a "Donate in
   EGP" link to the Egypt form instead.

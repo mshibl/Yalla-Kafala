@@ -16,7 +16,10 @@ import {
  * which applies the per-IP and per-email limits, saves the donation and only
  * then asks Paymob for the hosted checkout.
  *
- * Body (JSON): { amountPounds, name, email, phone, language, consent, key }.
+ * Body (JSON): { amountPounds, name, email, phone, language, consent, key,
+ * frequency?, method? }. `frequency` is "once" (the default) or "monthly";
+ * monthly is by card only, and `method: "wallet"` with it is refused
+ * (MONTHLY_CARD_ONLY).
  * `key` is the form's one-time key: sending it again returns the same
  * checkout. A signed-in finance user may send their Convex token as
  * `Authorization: Bearer …` to start one while donations are closed.

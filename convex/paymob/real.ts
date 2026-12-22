@@ -563,11 +563,13 @@ export function realPaymobClient(
       intervalDays: PAYMOB_PLAN_INTERVAL_DAYS,
       useTransactionAmount: true,
     };
-    await ctx.runMutation(internal.paymob.plans.savePlan, {
+    // Two starts at the same moment may both get here: savePlan keeps the
+    // first plan saved and hands it to both, so our table holds one plan
+    // per mode. A second plan made on Paymob by the loser stays unused.
+    return await ctx.runMutation(internal.paymob.plans.savePlan, {
       mode: config.mode,
       plan,
     });
-    return plan;
   }
 
   /** `?page=n` lists of subscriptions, each parsed; stops at the last page. */
