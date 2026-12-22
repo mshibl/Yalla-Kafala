@@ -55,3 +55,6 @@ yarn-error.log*
 !/design/references/README.md
 /.convex/
 /.council/
+
+# what check:main left failing, for `pnpm check:main --failed`
+/.check-main/

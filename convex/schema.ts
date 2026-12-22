@@ -27,6 +27,9 @@ export default defineSchema({
   userProfiles: defineTable({
     userId: v.string(), // Clerk user ID (e.g. "user_...")
     profileApproved: v.boolean(),
+    // Extra powers beyond being signed in. "finance" sees donor data and
+    // refunds; only the internal mutations in convex/finance/roles.ts set it.
+    roles: v.optional(v.array(v.literal("finance"))),
   }).index("by_userId", ["userId"]),
 
   carouselImages: defineTable({

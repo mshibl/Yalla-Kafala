@@ -22,20 +22,36 @@ import {
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { councilTestMode } from "@/lib/councilTestMode";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
+type MenuItem = {
+  title: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+/**
+ * The donation pages, shown only to finance users (convex/lib/finance.ts).
+ * The server refuses everyone else whatever the menu shows. The pages
+ * themselves arrive with the donations admin (YKPAY plan items 17 and 18).
+ */
+const financeMenuItems: MenuItem[] = [];
+
 const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
+  const isFinance = useQuery(api.finance.queries.isFinance) === true;
 
   const isActive = (path: string) => {
     return pathname === path;
   };
 
-  const menuItems = [
+  const menuItems: MenuItem[] = [
     {
       title: "Dashboard",
       path: "/admin",
@@ -66,6 +82,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       path: "/admin/resources",
       icon: FileText,
     },
+    ...(isFinance ? financeMenuItems : []),
   ];
 
   return (

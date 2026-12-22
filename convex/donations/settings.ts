@@ -1,0 +1,185 @@
+/**
+ * Donation settings (YKPAY plan item 4, R7 and R8), read from the Convex
+ * deployment's environment variables. Plain values only, no Convex imports,
+ * so it can be unit-tested and imported anywhere in convex/.
+ *
+ * | Variable                       | Meaning                                         |
+ * | ------------------------------ | ----------------------------------------------- |
+ * | `PAYMOB_MODE`                  | `fake`, `test` or `live`. Missing or unknown:   |
+ * |                                | donations are unavailable (never `fake`).       |
+ * | `PAYMOB_SECRET_KEY`            | Paymob secret key (`test` and `live`)            |
+ * | `PAYMOB_PUBLIC_KEY`            | Paymob public key (`test` and `live`)            |
+ * | `PAYMOB_API_KEY`               | Paymob API key. Shared by test and live, so      |
+ * |                                | always handled as a live secret.                 |
+ * | `PAYMOB_HMAC_SECRET`           | Secret Paymob signs callbacks with              |
+ * | `PAYMOB_CARD_INTEGRATION_ID`   | Online card (3-D Secure) integration            |
+ * | `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration                       |
+ * | `PAYMOB_MOTO_INTEGRATION_ID`   | MOTO integration for monthly gifts (optional    |
+ * |                                | until monthly gifts ship)                       |
+ * | `DONATIONS_OPEN`               | `true` or `1` opens new gifts. Anything else,   |
+ * |                                | or missing, keeps them closed.                  |
+ *
+ * The live deployment refuses `fake` and `test`: there, only `live` makes
+ * donations available. Closing donations stops new gifts only (R8):
+ * callbacks, renewals, stops and refunds look at `available`, not `open`.
+ *
+ * Set them with `npx convex env set NAME value` on a local or test backend.
+ * Never set Paymob keys from an agent session.
+ */
+
+export const PAYMOB_MODES = ["fake", "test", "live"] as const;
+export type PaymobMode = (typeof PAYMOB_MODES)[number];
+
+/**
+ * The Convex deployments that serve the public site. Note the live site's
+ * backend is the deployment Convex calls "dev" (energetic-eagle-328).
+ * A deployment can also declare itself live with `DONATIONS_LIVE_DEPLOYMENT=1`.
+ */
+export const LIVE_CONVEX_DEPLOYMENTS = ["energetic-eagle-328"] as const;
+
+export type PaymobKeys = {
+  secretKey: string;
+  publicKey: string;
+  apiKey: string;
+  hmacSecret: string;
+  integrationIds: {
+    card: number;
+    wallet: number;
+    /** Missing until the MOTO integration exists: monthly gifts stay off. */
+    moto: number | undefined;
+  };
+};
+
+export type DonationSettings =
+  | {
+      available: false;
+      /** Why, for logs and the admin: names variables, never values. */
+      reason: string;
+      open: false;
+    }
+  | {
+      available: true;
+      mode: "fake";
+      /** New gifts may start (DONATIONS_OPEN). */
+      open: boolean;
+    }
+  | {
+      available: true;
+      mode: "test" | "live";
+      open: boolean;
+      paymob: PaymobKeys;
+    };
+
+/** The environment variables the settings read. */
+export type DonationEnv = {
+  PAYMOB_MODE?: string;
+  PAYMOB_SECRET_KEY?: string;
+  PAYMOB_PUBLIC_KEY?: string;
+  PAYMOB_API_KEY?: string;
+  PAYMOB_HMAC_SECRET?: string;
+  PAYMOB_CARD_INTEGRATION_ID?: string;
+  PAYMOB_WALLET_INTEGRATION_ID?: string;
+  PAYMOB_MOTO_INTEGRATION_ID?: string;
+  DONATIONS_OPEN?: string;
+  DONATIONS_LIVE_DEPLOYMENT?: string;
+  /** Set by Convex on every deployment, e.g. https://name-123.convex.cloud */
+  CONVEX_CLOUD_URL?: string;
+};
+
+/** The mode, or undefined when it is missing or unknown. Never defaults. */
+export function parsePaymobMode(
+  raw: string | undefined,
+): PaymobMode | undefined {
+  const value = raw?.trim();
+  return (PAYMOB_MODES as readonly string[]).includes(value ?? "")
+    ? (value as PaymobMode)
+    : undefined;
+}
+
+/** Only `true` or `1` opens donations; missing or anything else is closed. */
+export function parseDonationsOpen(raw: string | undefined): boolean {
+  const value = raw?.trim().toLowerCase();
+  return value === "true" || value === "1";
+}
+
+/** Whether this deployment serves the public site. */
+export function isLiveDeployment(env: DonationEnv): boolean {
+  if (env.DONATIONS_LIVE_DEPLOYMENT?.trim() === "1") return true;
+  let host = "";
+  try {
+    host = new URL(env.CONVEX_CLOUD_URL ?? "").hostname;
+  } catch {
+    return false;
+  }
+  const name = host.split(".")[0] ?? "";
+  return (LIVE_CONVEX_DEPLOYMENTS as readonly string[]).includes(name);
+}
+
+function parseIntegrationId(raw: string | undefined): number | undefined {
+  const value = raw?.trim() ?? "";
+  if (!/^[1-9]\d*$/.test(value)) return undefined;
+  const id = Number(value);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+const unavailable = (reason: string): DonationSettings => ({
+  available: false,
+  reason,
+  open: false,
+});
+
+/** The donation settings for an environment. Pure: pass `process.env`. */
+export function readDonationSettings(env: DonationEnv): DonationSettings {
+  const mode = parsePaymobMode(env.PAYMOB_MODE);
+  if (mode === undefined) {
+    return unavailable(
+      env.PAYMOB_MODE?.trim()
+        ? "PAYMOB_MODE is not fake, test or live"
+        : "PAYMOB_MODE is not set",
+    );
+  }
+  if (mode !== "live" && isLiveDeployment(env)) {
+    return unavailable(`the live deployment refuses PAYMOB_MODE=${mode}`);
+  }
+  const open = parseDonationsOpen(env.DONATIONS_OPEN);
+  if (mode === "fake") return { available: true, mode, open };
+
+  const missing: string[] = [];
+  const need = (name: keyof DonationEnv): string => {
+    const value = env[name]?.trim() ?? "";
+    if (!value) missing.push(name);
+    return value;
+  };
+  const secretKey = need("PAYMOB_SECRET_KEY");
+  const publicKey = need("PAYMOB_PUBLIC_KEY");
+  const apiKey = need("PAYMOB_API_KEY");
+  const hmacSecret = need("PAYMOB_HMAC_SECRET");
+  const card = parseIntegrationId(env.PAYMOB_CARD_INTEGRATION_ID);
+  if (card === undefined) missing.push("PAYMOB_CARD_INTEGRATION_ID");
+  const wallet = parseIntegrationId(env.PAYMOB_WALLET_INTEGRATION_ID);
+  if (wallet === undefined) missing.push("PAYMOB_WALLET_INTEGRATION_ID");
+  const motoRaw = env.PAYMOB_MOTO_INTEGRATION_ID?.trim();
+  const moto = motoRaw ? parseIntegrationId(motoRaw) : undefined;
+  if (motoRaw && moto === undefined) missing.push("PAYMOB_MOTO_INTEGRATION_ID");
+
+  if (missing.length > 0 || card === undefined || wallet === undefined) {
+    return unavailable(`missing or invalid: ${missing.join(", ")}`);
+  }
+  return {
+    available: true,
+    mode,
+    open,
+    paymob: {
+      secretKey,
+      publicKey,
+      apiKey,
+      hmacSecret,
+      integrationIds: { card, wallet, moto },
+    },
+  };
+}
+
+/** The donation settings of the deployment this function runs on. */
+export function donationSettings(): DonationSettings {
+  return readDonationSettings(process.env as DonationEnv);
+}
