@@ -6,9 +6,9 @@ export const getCarouselImages = query({
       .query("carouselImages")
       .withIndex("by_order")
       .collect();
-    
+
     // Map internal Convex _id to string id to match the expected schema/types in nextjs
-    return images.map(img => ({
+    return images.map((img) => ({
       id: img._id.toString(),
       uploadthingKey: img.uploadthingKey,
       src: img.src,

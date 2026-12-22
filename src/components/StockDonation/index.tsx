@@ -29,7 +29,9 @@ export default function StockDonation({ locale }: { locale: Locale }) {
             <h2 className="text-xl font-bold text-gray-900">
               {translations.powerTitle[locale]}
             </h2>
-            <p className="mt-3 text-gray-700">{translations.powerText[locale]}</p>
+            <p className="mt-3 text-gray-700">
+              {translations.powerText[locale]}
+            </p>
             <h3 className="mt-5 text-lg font-semibold text-gray-900">
               {translations.whyTitle[locale]}
             </h3>
@@ -80,7 +82,9 @@ export default function StockDonation({ locale }: { locale: Locale }) {
             <h2 className="text-xl font-bold text-gray-900">
               {translations.amcfTitle[locale]}
             </h2>
-            <p className="mt-3 text-gray-700">{translations.amcfText[locale]}</p>
+            <p className="mt-3 text-gray-700">
+              {translations.amcfText[locale]}
+            </p>
           </div>
 
           <div className="mt-8 rounded-2xl border border-secondary/20 bg-secondary/5 p-5 md:p-7">

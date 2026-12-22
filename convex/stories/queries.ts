@@ -17,20 +17,22 @@ export const getStories = query({
     const identity = await ctx.auth.getUserIdentity();
     let filtered = stories;
     if (args.publishedOnly || identity === null) {
-      filtered = filtered.filter(s => s.publish);
+      filtered = filtered.filter((s) => s.publish);
     }
     if (args.category) {
-      filtered = filtered.filter(s => (s.category ?? "blog") === args.category);
+      filtered = filtered.filter(
+        (s) => (s.category ?? "blog") === args.category,
+      );
     }
     if (args.featuredOnly) {
-      filtered = filtered.filter(s => s.featured);
+      filtered = filtered.filter((s) => s.featured);
     }
 
     if (args.limit) {
       filtered = filtered.slice(0, args.limit);
     }
 
-    return filtered.map(story => ({
+    return filtered.map((story) => ({
       id: story._id.toString(),
       titleEn: story.titleEn,
       titleAr: story.titleAr,

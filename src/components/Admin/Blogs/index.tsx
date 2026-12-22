@@ -22,7 +22,9 @@ import { BlogCard } from "./BlogCard";
 import { revalidateBlog } from "@/server/actions/revalidate";
 
 const BlogsManagement = () => {
-  const blogs = useQuery(api.stories.queries.getStories, { publishedOnly: false });
+  const blogs = useQuery(api.stories.queries.getStories, {
+    publishedOnly: false,
+  });
   const [showArabic, setShowArabic] = useState(false);
 
   const createStory = useMutation(api.stories.mutations.createStory);
@@ -92,7 +94,7 @@ const BlogsManagement = () => {
       }
 
       // Read current blog properties
-      const existingBlog = blogs?.find(b => b.id === updatedBlog.id);
+      const existingBlog = blogs?.find((b) => b.id === updatedBlog.id);
       if (!existingBlog) {
         toast.error("Blog not found");
         return;
@@ -159,7 +161,8 @@ const BlogsManagement = () => {
           <AddBlogDialog onAddBlog={handleCreateBlog} />
         </div>
         <CardDescription>
-          Manage the blogs and research articles that appear on the website. Use the Type field to choose where each one is listed.
+          Manage the blogs and research articles that appear on the website. Use
+          the Type field to choose where each one is listed.
         </CardDescription>
       </CardHeader>
       <CardContent>

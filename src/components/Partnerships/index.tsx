@@ -29,7 +29,8 @@ export const partners: Partner[] = [
     logo: "/placeholder.svg",
     descriptionEn:
       "Specializing in connecting children without parental care with loving and supportive Kafala families.",
-    descriptionAr: "متخصصة في ربط الأطفال فاقدي الرعاية الوالدية بعائلات كفالة محبة وداعمة.",
+    descriptionAr:
+      "متخصصة في ربط الأطفال فاقدي الرعاية الوالدية بعائلات كفالة محبة وداعمة.",
   },
   {
     nameEn: "Hope International",

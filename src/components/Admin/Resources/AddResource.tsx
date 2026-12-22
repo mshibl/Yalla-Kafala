@@ -132,7 +132,9 @@ export function AddResourceDialog({
                     shareable link automatically.
                   </FormDescription>
                   {selectedFileName ? (
-                    <FormDescription>Selected: {selectedFileName}</FormDescription>
+                    <FormDescription>
+                      Selected: {selectedFileName}
+                    </FormDescription>
                   ) : null}
                   <FormMessage />
                 </FormItem>
