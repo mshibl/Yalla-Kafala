@@ -18,6 +18,7 @@ import {
   Image,
   Users,
   FileText,
+  Mail,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -41,7 +42,9 @@ type MenuItem = {
  * The server refuses everyone else whatever the menu shows. The pages
  * themselves arrive with the donations admin (YKPAY plan items 17 and 18).
  */
-const financeMenuItems: MenuItem[] = [];
+const financeMenuItems: MenuItem[] = [
+  { title: "Email preview", path: "/admin/email-preview", icon: Mail },
+];
 
 const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();

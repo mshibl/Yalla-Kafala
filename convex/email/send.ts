@@ -25,6 +25,7 @@ async function sendThroughResend(
     address: string;
     subject: string;
     text: string;
+    html?: string;
     idempotencyKey: string;
   },
 ): Promise<SendResult> {
@@ -44,6 +45,7 @@ async function sendThroughResend(
         to: [mail.address],
         subject: mail.subject,
         text: mail.text,
+        ...(mail.html ? { html: mail.html } : {}),
       }),
       signal: controller.signal,
     });

@@ -381,6 +381,7 @@ export default defineSchema({
     // EMAIL_MODE=fake only: the mail that would have gone (local backend).
     keptSubject: v.optional(v.string()),
     keptText: v.optional(v.string()),
+    keptHtml: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

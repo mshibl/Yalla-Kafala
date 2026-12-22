@@ -160,8 +160,14 @@ export const emailKindValidator = v.union(
   v.literal("monthly_started"),
   /** A monthly gift's renewal was paid. */
   v.literal("renewal_receipt"),
+  /** A monthly gift's renewal failed (plan item 14 queues it). */
+  v.literal("renewal_failed"),
+  /** A monthly gift stopped (plan item 13 queues it). */
+  v.literal("stopped"),
   /** A donation was refunded (in part or whole) or voided. */
   v.literal("refund"),
+  /** The donor asked for a new manage link (plan item 13 queues it). */
+  v.literal("manage_link"),
   /** A staffAlerts row, to the staff address. */
   v.literal("staff_alert"),
 );

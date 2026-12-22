@@ -170,6 +170,7 @@ const claimedValidator = v.object({
   address: v.string(),
   subject: v.string(),
   text: v.string(),
+  html: v.optional(v.string()),
   idempotencyKey: v.string(),
 });
 
@@ -207,6 +208,9 @@ async function buildMail(
   if (!donation) return { code: "no_donation" };
   const address = cleanAddress(donation.donorEmail);
   if (!address) return { code: "bad_address" };
+  // The manage link mail is nothing without its private link, which the
+  // donor page (plan item 13) makes and passes when it queues one.
+  if (row.kind === "manage_link") return { code: "no_manage_link" };
   return {
     address,
     message: donorEmail({
@@ -216,6 +220,8 @@ async function buildMail(
       amountPiastres: row.amountPiastres ?? donation.amountPiastres,
       eventAt: row.eventAt,
       mode: row.mode,
+      method: donation.method,
+      donorName: donation.donorName,
     }),
   };
 }
@@ -277,6 +283,7 @@ export const claim = internalMutation({
         nextAttemptAt: undefined,
         keptSubject: mail.message.subject,
         keptText: mail.message.text,
+        keptHtml: mail.message.html,
         updatedAt: now,
       });
       return null;
@@ -303,6 +310,7 @@ export const claim = internalMutation({
       address: mail.address,
       subject: mail.message.subject,
       text: mail.message.text,
+      html: mail.message.html,
       idempotencyKey: resendIdempotencyKey(outboxId),
     };
   },

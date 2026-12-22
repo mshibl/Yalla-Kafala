@@ -44,8 +44,35 @@ Never set the Resend key from an agent session.
 ## Privacy (R6)
 
 The address is read at send time from the donation or the settings and is
-never copied onto the row. Bodies hold no donor name, email or phone. Logs
-(`EMAIL_FAILED`) carry the row ID, kind and a short code only.
+never copied onto the row. Bodies greet the donor by name (escaped in the
+HTML) but hold no email or phone; with `EMAIL_MODE=fake` the kept mail on the
+row therefore holds the name, like the donation row it comes from (local
+backend only). Logs (`EMAIL_FAILED`) carry the row ID, kind and a short code
+only.
 
-The wording in `convex/email/content.ts` is a working version; YKPAY-15 brings
-the real English and Arabic templates.
+## Templates (`convex/email/templates.ts`)
+
+Seven donor templates, each in English and Arabic, as HTML and plain text:
+`receipt`, `monthly_started`, `renewal_receipt`, `renewal_failed`, `stopped`,
+`refund` (also used for a voided payment) and `manage_link`. A mail goes in
+the language the donor used on the form (`donations.language`).
+
+- Receipts show the amount, date and time (Cairo), payment method, our
+  reference and the charity's name, and say they are a donation receipt, not
+  an official tax one.
+- Arabic is right-to-left in the mail's own markup (`dir="rtl"`, `lang="ar"`
+  on the document and every table, `align` from the direction).
+- Every value in the HTML goes through `escapeHtml`; the donor's name is the
+  only donor-typed text. A manage link is used only when it is http(s).
+- The monthly templates take `manageUrl`, the private link YKPAY-17 makes.
+  Without it they tell the donor to reply or write to info@yallakafala.org.
+  A `manage_link` row fails with `no_manage_link` until then.
+- A mail about a test or fake payment says so (subject, banner and note).
+
+Who queues `renewal_failed`, `stopped` and `manage_link` rows: plan items 13
+and 14 (YKPAY-17 to YKPAY-19).
+
+**Preview:** `/admin/email-preview` (finance only, `email/preview:templates`)
+shows every template in both languages with made-up data, at phone and
+desktop width, with the plain-text version. The live deployment answers "not
+available".
