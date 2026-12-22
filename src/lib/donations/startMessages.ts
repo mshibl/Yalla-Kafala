@@ -53,6 +53,10 @@ export const DONATION_START_MESSAGES: Readonly<
     en: "Monthly donations are by card only. To give by mobile wallet, choose One time.",
     ar: "التبرع الشهري بالبطاقة فقط. للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».",
   },
+  MONTHLY_OFF: {
+    en: "Monthly donations aren't available right now. You can give once instead.",
+    ar: "التبرع الشهري غير متاح حاليًا. يمكنك التبرع مرة واحدة بدلًا من ذلك.",
+  },
 };
 
 /**

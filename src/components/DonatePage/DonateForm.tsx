@@ -46,6 +46,8 @@ const copy = {
     title: "Donate online",
     intro:
       "Give in Egyptian pounds by card or mobile wallet, once or every month. You finish on Paymob's secure payment page.",
+    introOnce:
+      "Give in Egyptian pounds by card or mobile wallet. You finish on Paymob's secure payment page.",
     kindLegend: "How often",
     kinds: { once: "One time", monthly: "Monthly" },
     monthlyCardOnly: "Monthly donations are by card only.",
@@ -85,6 +87,8 @@ const copy = {
     title: "تبرّع إلكترونياً",
     intro:
       "تبرّع بالجنيه المصري بالبطاقة أو بالمحفظة الإلكترونية، مرة واحدة أو كل شهر. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
+    introOnce:
+      "تبرّع بالجنيه المصري بالبطاقة أو بالمحفظة الإلكترونية. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
     kindLegend: "نوع التبرع",
     kinds: { once: "مرة واحدة", monthly: "شهري" },
     monthlyCardOnly: "التبرع الشهري بالبطاقة فقط.",
@@ -164,7 +168,14 @@ function FieldError({
   );
 }
 
-export default function DonateForm({ locale }: { locale: Locale }) {
+export default function DonateForm({
+  locale,
+  monthly: monthlyOffered = false,
+}: {
+  locale: Locale;
+  /** The server's answer: monthly is offered. Off when unknown. */
+  monthly?: boolean;
+}) {
   const t = copy[locale];
   const baseId = React.useId();
   const id = (part: string) => `${baseId}-${part}`;
@@ -173,7 +184,9 @@ export default function DonateForm({ locale }: { locale: Locale }) {
     [locale],
   );
 
-  const [kind, setKind] = React.useState<GiftKind>("once");
+  const [chosenKind, setKind] = React.useState<GiftKind>("once");
+  const kind: GiftKind = monthlyOffered ? chosenKind : "once";
+  const giftKinds = monthlyOffered ? GIFT_KINDS : (["once"] as const);
   const [preset, setPreset] = React.useState<number | null>(DEFAULT_PRESET);
   const [other, setOther] = React.useState("");
   const [name, setName] = React.useState("");
@@ -355,15 +368,17 @@ export default function DonateForm({ locale }: { locale: Locale }) {
       >
         {t.title}
       </h3>
-      <p className="mb-6 text-gray-700">{text(t.intro)}</p>
+      <p className="mb-6 text-gray-700">
+        {text(monthlyOffered ? t.intro : t.introOnce)}
+      </p>
 
-      {GIFT_KINDS.length > 1 && (
+      {giftKinds.length > 1 && (
         <fieldset className="mb-6">
           <legend className="mb-2 text-sm font-semibold text-gray-900">
             {t.kindLegend}
           </legend>
           <div className="inline-flex rounded-full bg-white p-1 ring-1 ring-[#EDE4EF]">
-            {GIFT_KINDS.map((value) => (
+            {giftKinds.map((value) => (
               <label key={value} className="cursor-pointer">
                 <input
                   type="radio"

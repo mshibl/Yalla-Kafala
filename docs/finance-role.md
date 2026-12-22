@@ -36,17 +36,18 @@ its profile the role (`src/lib/councilTestMode.ts`, `scripts/council/seedData.ts
 `convex/donations/settings.ts` reads these from the Convex deployment's
 environment (`npx convex env set NAME value`):
 
-| Variable                       | Meaning                                                    |
-| ------------------------------ | ---------------------------------------------------------- |
-| `PAYMOB_MODE`                  | `fake`, `test` or `live`. Missing or unknown: donations are unavailable, never fake. |
-| `PAYMOB_SECRET_KEY`            | Paymob secret key (`test`, `live`)                         |
-| `PAYMOB_PUBLIC_KEY`            | Paymob public key (`test`, `live`)                         |
-| `PAYMOB_API_KEY`               | Paymob API key, shared by test and live: a live secret      |
-| `PAYMOB_HMAC_SECRET`           | Callback signing secret                                    |
-| `PAYMOB_CARD_INTEGRATION_ID`   | Online card integration                                    |
-| `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration                                  |
-| `PAYMOB_MOTO_INTEGRATION_ID`   | MOTO integration for monthly gifts (optional for now)      |
-| `DONATIONS_OPEN`               | `true` or `1` opens new gifts; missing or anything else keeps them closed |
+| Variable                       | Meaning                                                                                                                                                                                             |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMOB_MODE`                  | `fake`, `test` or `live`. Missing or unknown: donations are unavailable, never fake.                                                                                                                |
+| `PAYMOB_SECRET_KEY`            | Paymob secret key (`test`, `live`)                                                                                                                                                                  |
+| `PAYMOB_PUBLIC_KEY`            | Paymob public key (`test`, `live`)                                                                                                                                                                  |
+| `PAYMOB_API_KEY`               | Paymob API key, shared by test and live: a live secret                                                                                                                                              |
+| `PAYMOB_HMAC_SECRET`           | Callback signing secret                                                                                                                                                                             |
+| `PAYMOB_CARD_INTEGRATION_ID`   | Online card integration                                                                                                                                                                             |
+| `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration                                                                                                                                                                           |
+| `PAYMOB_MOTO_INTEGRATION_ID`   | MOTO integration for monthly gifts (optional for now)                                                                                                                                               |
+| `DONATIONS_OPEN`               | `true` or `1` opens new gifts; missing or anything else keeps them closed                                                                                                                           |
+| `DONATIONS_MONTHLY`            | `on` offers new monthly gifts (in `test` and `live` it also needs the MOTO ID); missing or anything else: off in every mode. Existing gifts are unaffected                                          |
 | `DONATION_START_SECRET`        | Shared secret (32+ characters) that lets `POST /api/donate/start` call `donations/start:startDonation`. Set the same value on the Next site; missing on either side means donations are unavailable |
 
 While donations are closed, only a signed-in finance user can start one: the

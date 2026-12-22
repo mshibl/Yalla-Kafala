@@ -18,6 +18,11 @@
  * |                                | until monthly gifts ship)                       |
  * | `DONATIONS_OPEN`               | `true` or `1` opens new gifts. Anything else,   |
  * |                                | or missing, keeps them closed.                  |
+ * | `DONATIONS_MONTHLY`            | `on` offers new monthly gifts, and only if (in  |
+ * |                                | `test` and `live`) the MOTO ID is set. Missing  |
+ * |                                | or anything else: off, in every mode including  |
+ * |                                | `fake`. Existing gifts (renewals, stops,        |
+ * |                                | refunds) never look at it.                      |
  *
  * The live deployment refuses `fake` and `test`: there, only `live` makes
  * donations available. Closing donations stops new gifts only (R8):
@@ -69,11 +74,14 @@ export type DonationSettings =
       mode: "fake";
       /** New gifts may start (DONATIONS_OPEN). */
       open: boolean;
+      /** New monthly gifts may start (DONATIONS_MONTHLY, the MOTO ID). */
+      monthly: boolean;
     }
   | {
       available: true;
       mode: "test" | "live";
       open: boolean;
+      monthly: boolean;
       paymob: PaymobKeys;
     };
 
@@ -88,6 +96,7 @@ export type DonationEnv = {
   PAYMOB_WALLET_INTEGRATION_ID?: string;
   PAYMOB_MOTO_INTEGRATION_ID?: string;
   DONATIONS_OPEN?: string;
+  DONATIONS_MONTHLY?: string;
   DONATIONS_LIVE_DEPLOYMENT?: string;
   /** Set by Convex on every deployment, e.g. https://name-123.convex.cloud */
   CONVEX_CLOUD_URL?: string;
@@ -107,6 +116,11 @@ export function parsePaymobMode(
 export function parseDonationsOpen(raw: string | undefined): boolean {
   const value = raw?.trim().toLowerCase();
   return value === "true" || value === "1";
+}
+
+/** Only `on` turns the monthly switch on; missing or anything else is off. */
+export function parseDonationsMonthly(raw: string | undefined): boolean {
+  return raw?.trim().toLowerCase() === "on";
 }
 
 /** Whether this deployment serves the public site. */
@@ -149,7 +163,10 @@ export function readDonationSettings(env: DonationEnv): DonationSettings {
     return unavailable(`the live deployment refuses PAYMOB_MODE=${mode}`);
   }
   const open = parseDonationsOpen(env.DONATIONS_OPEN);
-  if (mode === "fake") return { available: true, mode, open };
+  const monthlySwitch = parseDonationsMonthly(env.DONATIONS_MONTHLY);
+  if (mode === "fake") {
+    return { available: true, mode, open, monthly: monthlySwitch };
+  }
 
   const missing: string[] = [];
   const need = (name: keyof DonationEnv): string => {
@@ -181,6 +198,7 @@ export function readDonationSettings(env: DonationEnv): DonationSettings {
     available: true,
     mode,
     open,
+    monthly: monthlySwitch && moto !== undefined,
     paymob: {
       secretKey,
       publicKey,

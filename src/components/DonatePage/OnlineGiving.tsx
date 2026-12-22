@@ -10,7 +10,7 @@ import {
   type Region,
 } from "@/lib/region";
 import DonateForm, { OtherWaysHeading } from "./DonateForm";
-import { useDonationsOpen } from "./useDonationsOpen";
+import { useDonationsStatus } from "./useDonationsOpen";
 
 /** The donate form's anchor on the Egypt site's donate page. */
 export const DONATE_FORM_ANCHOR = "donate-form";
@@ -73,7 +73,9 @@ export default function OnlineGiving({
   locale: Locale;
   region: Region;
 }) {
-  const open = useDonationsOpen() === true;
+  const status = useDonationsStatus();
+  const open = status?.open === true;
+  const monthly = status?.monthly === true;
   return (
     <div
       id={region === "eg" ? DONATE_FORM_ANCHOR : undefined}
@@ -84,7 +86,7 @@ export default function OnlineGiving({
         {open &&
           (region === "eg" ? (
             <div className="mb-6">
-              <DonateForm locale={locale} />
+              <DonateForm locale={locale} monthly={monthly} />
               <OtherWaysHeading locale={locale} />
             </div>
           ) : (

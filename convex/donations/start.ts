@@ -197,6 +197,11 @@ export const startDonation = action({
 
     const checked = checkDonationForm(args.form);
     if (!checked.ok) return refuse(checked.code);
+    // Before anything is saved or sent to Paymob. Only new gifts: the
+    // change flow, renewals, stops and refunds don't look at this.
+    if (checked.form.frequency === "monthly" && !settings.monthly) {
+      return refuse("MONTHLY_OFF");
+    }
     const result = await startChecked(ctx, {
       settings,
       secret: expected,

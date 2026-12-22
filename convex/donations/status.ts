@@ -54,9 +54,12 @@ export const returnPageStatus = query({
  */
 export const publicStatus = query({
   args: {},
-  returns: v.object({ open: v.boolean() }),
+  returns: v.object({ open: v.boolean(), monthly: v.boolean() }),
   handler: async () => {
     const settings = donationSettings();
-    return { open: settings.available && settings.open };
+    return {
+      open: settings.available && settings.open,
+      monthly: settings.available && settings.monthly,
+    };
   },
 });

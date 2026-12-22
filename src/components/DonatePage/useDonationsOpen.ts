@@ -4,31 +4,50 @@ import { useConvex } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 
+/** What the donate page needs to know, asked of the server at request time. */
+export type DonationsStatus = {
+  open: boolean;
+  /** New monthly gifts are offered (DONATIONS_MONTHLY). */
+  monthly: boolean;
+};
+
 /**
- * Whether online donations are open (YKPAY plan item 10). The donate page is
- * pre-rendered, so this is asked from the browser after it loads, once.
- * `undefined` while asking. Any failure (the backend unreachable, or a
- * backend without this function yet) counts as closed, so the page stays as
- * it was before online donations.
+ * Whether online donations are open, and whether monthly is offered (YKPAY
+ * plan item 10, YKPAY-45). The donate page is pre-rendered, so this is asked
+ * from the browser after it loads, once. `undefined` while asking. Any
+ * failure (the backend unreachable, or a backend without this function yet)
+ * counts as closed with monthly off, so the page stays as it was before
+ * online donations.
  */
-export function useDonationsOpen(): boolean | undefined {
+export function useDonationsStatus(): DonationsStatus | undefined {
   const convex = useConvex();
-  const [open, setOpen] = useState<boolean | undefined>(undefined);
+  const [status, setStatus] = useState<DonationsStatus | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
     convex
       .query(api.donations.status.publicStatus, {})
-      .then((status) => {
-        if (!cancelled) setOpen(status.open === true);
+      .then((result) => {
+        if (!cancelled) {
+          setStatus({
+            open: result.open === true,
+            monthly: result.monthly === true,
+          });
+        }
       })
       .catch(() => {
-        if (!cancelled) setOpen(false);
+        if (!cancelled) setStatus({ open: false, monthly: false });
       });
     return () => {
       cancelled = true;
     };
   }, [convex]);
 
-  return open;
+  return status;
+}
+
+/** Whether online donations are open: `undefined` while asking. */
+export function useDonationsOpen(): boolean | undefined {
+  const status = useDonationsStatus();
+  return status === undefined ? undefined : status.open;
 }

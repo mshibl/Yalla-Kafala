@@ -35,6 +35,8 @@ export const DONATION_START_CODES = [
   "ALREADY_PAID",
   /** A monthly gift asked for by mobile wallet: monthly is by card only. */
   "MONTHLY_CARD_ONLY",
+  /** Monthly gifts are switched off (DONATIONS_MONTHLY, the MOTO ID). */
+  "MONTHLY_OFF",
 ] as const;
 
 export type DonationStartCode = (typeof DONATION_START_CODES)[number];
@@ -53,6 +55,7 @@ export const DONATION_START_STATUS: Readonly<
   IN_PROGRESS: 409,
   ALREADY_PAID: 409,
   MONTHLY_CARD_ONLY: 400,
+  MONTHLY_OFF: 400,
 };
 
 /**
