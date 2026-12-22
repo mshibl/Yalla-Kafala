@@ -94,9 +94,15 @@ export const DONATION_START_LIMITS = {
 
 /** The form's one-time key: made by the browser when the form opens. */
 const KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Exported so the donate form checks each field the same way before sending. */
+export const DONOR_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Digits with an optional leading +, 8 to 15 digits (E.164 length). */
-const PHONE_PATTERN = /^\+?\d{8,15}$/;
+export const DONOR_PHONE_PATTERN = /^\+?\d{8,15}$/;
+
+/** The phone as the endpoint checks it: spaces, brackets and dashes removed. */
+export function cleanDonorPhone(raw: string): string {
+  return raw.replace(/[\s()-]/g, "");
+}
 
 export const DONOR_NAME_MAX = 100;
 export const DONOR_EMAIL_MAX = 254;
@@ -173,14 +179,16 @@ export function checkDonationForm(raw: unknown): DonationFormCheck {
     return { ok: false, code: "INVALID_FORM" };
   }
   const email = cleanText(body.email)?.toLowerCase();
-  if (!email || email.length > DONOR_EMAIL_MAX || !EMAIL_PATTERN.test(email)) {
+  if (
+    !email ||
+    email.length > DONOR_EMAIL_MAX ||
+    !DONOR_EMAIL_PATTERN.test(email)
+  ) {
     return { ok: false, code: "INVALID_FORM" };
   }
   const phone =
-    typeof body.phone === "string"
-      ? body.phone.replace(/[\s()-]/g, "")
-      : undefined;
-  if (!phone || !PHONE_PATTERN.test(phone)) {
+    typeof body.phone === "string" ? cleanDonorPhone(body.phone) : undefined;
+  if (!phone || !DONOR_PHONE_PATTERN.test(phone)) {
     return { ok: false, code: "INVALID_FORM" };
   }
   const language = body.language;

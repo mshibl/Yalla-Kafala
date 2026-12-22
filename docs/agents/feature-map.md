@@ -126,6 +126,20 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - The two ways to donate show (online, and in Egypt: the "jump to Egypt" link
   scrolls to its section); the online donate button opens the donation page of another site (the
   link is checked, not followed); the link to the resources page works.
+- On the Egypt site, while online donations are open (Convex
+  `donations/status:publicStatus`, read in the browser: `PAYMOB_MODE` set and
+  `DONATIONS_OPEN` on), the "Donate in Egypt" block starts with the donate form:
+  amount buttons (100, 250, 500, 1,000 EGP) or a typed amount, name, email,
+  mobile number and a consent box, then "Other ways to give" above the three
+  account numbers. One-time only for now. Each wrong field shows its own message
+  beside it and keeps what was typed (no amount, under 5 EGP, not whole pounds,
+  name, email, phone, consent unticked); refusals from the server (closed, too
+  many attempts, unavailable, being prepared, already paid) show beside the
+  button. A valid form goes to the checkout (the fake Paymob page with
+  `PAYMOB_MODE=fake`). The US site's "Donate in Egypt" block shows a "Donate in
+  EGP" link to the Egypt form instead.
+- While donations are closed (the council copy, which sets no `PAYMOB_MODE`),
+  neither shows and the page looks as it did before online donations.
 
 ### Donation result
 

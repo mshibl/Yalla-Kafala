@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { isDonationReference } from "../lib/reference";
 import { secretMatches } from "../lib/secrets";
+import { donationSettings } from "./settings";
 import {
   donationKindValidator,
   donationStateValidator,
@@ -42,5 +43,20 @@ export const returnPageStatus = query({
       kind: row.kind,
       amountPiastres: row.amountPiastres,
     };
+  },
+});
+
+/**
+ * Whether the public donate form may show (YKPAY plan item 10, R8). Read by
+ * the browser after the pre-rendered donate page loads, never at build time.
+ * Open only when Paymob is available in this deployment's mode and
+ * DONATIONS_OPEN is on. Answers nothing else: no mode, no reason.
+ */
+export const publicStatus = query({
+  args: {},
+  returns: v.object({ open: v.boolean() }),
+  handler: async () => {
+    const settings = donationSettings();
+    return { open: settings.available && settings.open };
   },
 });

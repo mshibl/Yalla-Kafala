@@ -19,6 +19,7 @@ import Image from "next/image";
 import Link from "next/link";
 import PageHeader from "@/components/ui/PageHeader";
 import { isolateLatin } from "@/lib/bidi";
+import OnlineGiving from "./OnlineGiving";
 
 const copy = {
   en: {
@@ -302,6 +303,9 @@ export default function DonatePage({
                 </h2>
                 <p className="text-gray-700">{bidi(t.donateInEgyptDesc)}</p>
               </div>
+
+              {/* The Paymob form (eg) or a link to it (us), only while open */}
+              <OnlineGiving locale={locale} region={region} />
 
               <div className="grid gap-4 md:grid-cols-3">
                 {egyptMethods.map((method) => (
