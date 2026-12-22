@@ -26,7 +26,7 @@ import { fakeDeliveryModeValidator } from "./fakeValidators";
 // callbacks here. Delivery posts them, correctly signed, to this
 // deployment's own callback routes (PAYMOB_TRANSACTION_CALLBACK_PATH and
 // PAYMOB_SUBSCRIPTION_CALLBACK_PATH, added by YKPAY-10): never to Paymob.
-// Until those routes exist, a delivery records 404.
+// A delivery records the route's status (webhook.ts).
 //
 // `pnpm paymob:simulate` sets how the next callbacks go: lost, delayed or
 // held (then released in order or in reverse), and repeats a sent one.

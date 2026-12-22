@@ -143,6 +143,11 @@ export default defineSchema({
     paymobOrderId: v.optional(v.string()),
     paymobTransactionId: v.optional(v.string()),
     refundedPiastres: piastresValidator,
+    // Set by applyTransaction when Paymob's read-back can't be applied and
+    // staff must look (a wrong amount or currency, a second payment, R3).
+    // The details are in donationAudit and the open staffAlerts row.
+    flag: v.optional(staffAlertKindValidator),
+    flaggedAt: v.optional(v.number()),
     monthlyGiftId: v.optional(v.id("monthlyGifts")),
     // When the checkout stops being usable (plan item 9).
     expiresAt: v.optional(v.number()),
@@ -238,6 +243,9 @@ export default defineSchema({
     // What processing did, or the refusal / error code. Never body text.
     detail: v.optional(v.string()),
     attempts: v.number(),
+    // When a failed read-back is tried again (convex/paymob/process.ts);
+    // cleared once it succeeds or is given up and alerted.
+    nextAttemptAt: v.optional(v.number()),
     receivedAt: v.number(),
     processedAt: v.optional(v.number()),
   })
@@ -333,6 +341,7 @@ export default defineSchema({
     .index("by_state_created", ["state", "createdAt"])
     .index("by_donation", ["donationId"])
     .index("by_monthly_gift", ["monthlyGiftId"])
+    .index("by_paymob_transaction", ["paymobTransactionId"])
     .index("by_created", ["createdAt"]),
 
   // ---- The fake Paymob (YKPAY-8, PAYMOB_MODE=fake only) ----

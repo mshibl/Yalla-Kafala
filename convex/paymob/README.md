@@ -46,8 +46,31 @@ No Paymob key is needed or read in fake mode.
   `/paymob/subscription`), so the real route checks it. The callback
   secret is random per deployment and kept in `paymobFakeState`, never in
   the source. `callbackSecret.ts` hands the routes the secret to check with.
-  Until YKPAY-10 adds those routes, a delivery gets 404 and is marked
-  `failed`.
+  A delivery the route doesn't answer with 200 is marked `failed`.
+
+## Callbacks (YKPAY-10)
+
+`webhook.ts`, routed in `convex/http.ts`: `POST /paymob/transaction` and
+`POST /paymob/subscription` on the Convex site.
+
+- Over 64 KB: 413. A missing or wrong HMAC, or donations unavailable: 403.
+  Nothing is written in either case. Otherwise 200.
+- Only the IDs the HMAC covers are stored, in `paymobEvents`: the
+  transaction and order IDs, or the subscription ID and trigger. The body is
+  never logged or stored, and its amount and success flag are never used.
+- `process.ts` reads the transaction (or subscription) back from Paymob and
+  hands what it read to `applyTransaction`
+  (`convex/donations/applyTransaction.ts`), the only writer of a paid,
+  refunded or voided donation. A refund or void callback reads the paid
+  transaction and applies its totals.
+- A failed read-back is tried again after 30 s, 2 min, 10 min, 1 h and 6 h,
+  then given up with a `read_back_failed` alert.
+- A wrong amount or currency, a second payment or a mode mismatch is
+  recorded in `donationAudit`, flagged on the donation (`flag`) and alerted;
+  a payment matching no donation stays `unmatched` and is alerted. Alerts are
+  `staffAlerts` rows (YKPAY-14 emails them).
+- A subscription callback is read back and recorded only; what a monthly
+  gift does with it comes with YKPAY-16.
 
 ## `pnpm paymob:simulate`
 
