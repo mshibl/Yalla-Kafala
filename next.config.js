@@ -6,6 +6,11 @@ import "./src/env.js";
 
 /** @type {import("next").NextConfig} */
 const config = {
+  // `next lint` covers only src by default; convex and scripts are linted
+  // too, so the Paymob address rule (eslint.config.js) reaches them.
+  eslint: {
+    dirs: ["src", "convex", "scripts"],
+  },
   images: {
     remotePatterns: [
       {

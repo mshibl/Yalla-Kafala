@@ -25,7 +25,14 @@
  *
  * Set them with `npx convex env set NAME value` on a local or test backend.
  * Never set Paymob keys from an agent session.
+ *
+ * In `test` and `live`, the secret and public keys must both carry that
+ * mode in their prefix (`sk_test_`, `egy_pk_live_`, …) and come from one
+ * region, or donations are unavailable (`paymobKeyProblems`,
+ * convex/paymob/config.ts).
  */
+
+import { paymobKeyProblems } from "../paymob/config";
 
 export const PAYMOB_MODES = ["fake", "test", "live"] as const;
 export type PaymobMode = (typeof PAYMOB_MODES)[number];
@@ -164,6 +171,11 @@ export function readDonationSettings(env: DonationEnv): DonationSettings {
 
   if (missing.length > 0 || card === undefined || wallet === undefined) {
     return unavailable(`missing or invalid: ${missing.join(", ")}`);
+  }
+  // Checked together (R7): both keys must be of this mode and one region.
+  const keyProblems = paymobKeyProblems(mode, secretKey, publicKey);
+  if (keyProblems.length > 0) {
+    return unavailable(`mixed or unknown keys: ${keyProblems.join("; ")}`);
   }
   return {
     available: true,

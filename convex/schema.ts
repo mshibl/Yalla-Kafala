@@ -266,6 +266,15 @@ export default defineSchema({
     .index("by_mode", ["mode"])
     .index("by_paymob_plan", ["paymobPlanId"]),
 
+  // Paymob's auth token, cached for 50 minutes (plan item 6). A secret: read
+  // only by convex/paymob/real.ts, never returned to a client. `keyHash` is a
+  // SHA-256 of the API key it came from, so a changed key gets a new token.
+  paymobAuthTokens: defineTable({
+    keyHash: v.string(),
+    token: v.string(),
+    expiresAt: v.number(),
+  }).index("by_key_hash", ["keyHash"]),
+
   // Something staff must look at (R3, R5): saved here, emailed by plan
   // item 16, listed on the admin (item 17).
   staffAlerts: defineTable({

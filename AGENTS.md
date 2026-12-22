@@ -17,3 +17,5 @@ Three tools drive a browser against a throwaway local copy of the site: `pnpm de
 Donation settings (`PAYMOB_MODE`, keys, `DONATIONS_OPEN`) live in `convex/donations/settings.ts`; every donation admin function calls `requireFinance` (`convex/lib/finance.ts`). Granting the role and the settings table: `docs/finance-role.md`.
 
 Donation tables are in `convex/schema.ts`. Amounts are whole piastres stored as `bigint` (`v.int64()`, helpers in `convex/lib/money.ts`); pounds only on screen. Every state change goes through the pure rules in `convex/lib/donationRules.ts` and `convex/lib/monthlyGiftRules.ts`.
+
+Every call to Paymob goes through `getPaymobClient` in `convex/paymob/` (`client.ts`); only that folder may name a Paymob address (lint rule `paymob/only-in-paymob-folder`, `pnpm lint` covers `src`, `convex` and `scripts`). Every call has a timeout; reads are retried, the POST that starts a payment never is (R4). Errors carry a code only.
