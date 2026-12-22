@@ -151,6 +151,11 @@ export default defineSchema({
     monthlyGiftId: v.optional(v.id("monthlyGifts")),
     // When the checkout stops being usable (plan item 9).
     expiresAt: v.optional(v.number()),
+    // The expiry job's lookups (plan item 9, convex/paymob/reconcile.ts):
+    // when it last asked Paymob about this pending row, and how many of
+    // those asks failed in a row (staff are alerted after a few).
+    lookedUpAt: v.optional(v.number()),
+    lookupFailures: v.optional(v.number()),
     // The start endpoint (plan item 7, convex/donations/start.ts). The
     // form's one-time key: a repeat with it gets this row's checkout back.
     idempotencyKey: v.optional(v.string()),

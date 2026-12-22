@@ -1,5 +1,6 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
+import { EXPIRY_JOB_MINUTES } from "./lib/reconcile";
 
 const crons = cronJobs();
 
@@ -9,6 +10,25 @@ crons.daily(
   "sync facebook posts",
   { hourUTC: 4, minuteUTC: 0 },
   internal.facebookPosts.sync.syncFromFacebook,
+);
+
+// Paymob donations (YKPAY plan item 9, convex/paymob/reconcile.ts). Both run
+// while donations are closed (R8) and do nothing while they are unavailable.
+// Look up pending donations whose checkout expired, then expire them.
+crons.interval(
+  "expire abandoned donations",
+  { minutes: EXPIRY_JOB_MINUTES },
+  internal.paymob.reconcile.expireDue,
+  {},
+);
+
+// Re-read the last 48 hours' donations and open refunds from Paymob.
+// 01:30 UTC is 03:30 or 04:30 in Cairo.
+crons.daily(
+  "re-read recent donations",
+  { hourUTC: 1, minuteUTC: 30 },
+  internal.paymob.reconcile.dailyReread,
+  {},
 );
 
 export default crons;

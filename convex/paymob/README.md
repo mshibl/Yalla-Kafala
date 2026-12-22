@@ -72,6 +72,46 @@ No Paymob key is needed or read in fake mode.
 - A subscription callback is read back and recorded only; what a monthly
   gift does with it comes with YKPAY-16.
 
+## Expiry, lookups and the daily re-read (YKPAY-11)
+
+Paymob calls back only on success or decline, so an abandoned checkout is
+silent, and so is a lost callback. `reconcile.ts` (timings and pure rules in
+`convex/lib/reconcile.ts`, scheduled in `convex/crons.ts`):
+
+- **Every 15 minutes** (`expireDue`): each pending donation of this mode
+  whose checkout expired (one hour) is looked up with Paymob, by our
+  reference and then Paymob's order ID (U11). Nothing found: `expired`
+  (`expireAfterLookup`, the only code that expires a donation, called only
+  after a lookup that succeeded). A settled transaction goes through
+  `applyTransaction`. One still in progress waits. A failed lookup never
+  expires anything: it is counted on the row, tried again after 50 minutes,
+  and alerted (`read_back_failed`) after 6 failures in a row. A flagged row
+  waits for staff.
+- **24 hours after an expiry** (`lateLookup`): looked up again; a late
+  success turns it `paid` (R2).
+- **Daily at 01:30 UTC** (`dailyReread`): every donation of the last 48
+  hours that isn't pending or final (paid, partly refunded, failed, expired)
+  is read back, then the donations of open refunds (`claimed`,
+  `uncertain`). Paid rows read their own transaction (refunds made in
+  Paymob's dashboard show in its totals); failed and expired ones are looked
+  up. Differences are applied through `applyTransaction`.
+
+Every job works in batches of 20, one action each, chaining the next batch;
+a failure on one donation is logged (a code only) and the batch carries on.
+They check that donations are available, never that they are open, so they
+run while donations are closed (R8).
+
+**Paymob's report** (`convex/finance/paymobReport.ts`,
+`compareWithPaymobReport`, finance only): given the transactions report
+exported from Paymob's dashboard (CSV text) and a date range, lists the
+payments we have no row for and our paid rows the report doesn't have, with
+counts and totals in piastres, plus matched rows whose amounts differ. Paymob
+documents no API listing every payment, so this is the only way to find a
+payment with no row. The report's column names, amount unit and date format
+are **unchecked** until a real export exists: the mapping is
+`REPORT_COLUMNS` in `convex/lib/paymobReport.ts`, and only there. The admin
+screen for it comes with the admin pages (plan item 17).
+
 ## `pnpm paymob:simulate`
 
 `scripts/paymob-simulate.ts` runs `npx convex run paymob/…` against the

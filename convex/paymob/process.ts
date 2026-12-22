@@ -208,7 +208,7 @@ export const readBackFailed = internalMutation({
 });
 
 /** A short code for an error, never its message text. */
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   if (error instanceof PaymobError) return error.code;
   if (error instanceof PaymobUnavailableError) return "UNAVAILABLE";
   return "INTERNAL";
