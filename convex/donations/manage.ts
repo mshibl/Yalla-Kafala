@@ -1,11 +1,12 @@
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
   mutation,
   query,
   type MutationCtx,
+  type QueryCtx,
 } from "../_generated/server";
 import { enqueueEmail } from "../email/outbox";
 import {
@@ -31,10 +32,12 @@ import {
   isLiveDeployment,
   type DonationEnv,
 } from "./settings";
+import { giftStopResultValidator, requestGiftStop } from "./stop";
 import {
   donationStateValidator,
   languageValidator,
   monthlyGiftStateValidator,
+  paymobModeValidator,
   piastresValidator,
 } from "./validators";
 
@@ -45,14 +48,59 @@ import {
 // Only the Next routes under `/api/donate/manage` call these, with the
 // shared secret DONATION_START_SECRET; without it they throw before
 // reading anything. Opening a link or the page changes nothing about the
-// gift: it only adds a session row. Nothing here logs a token, an address
-// or a donor detail.
+// gift: it only adds a session row. Only `stop` (and a change, started by
+// `startChange` in convex/donations/start.ts, YKPAY-18) acts on the gift.
+// Nothing here logs a token, an address or a donor detail.
 
 function checkSecret(secret: string) {
   const expected = process.env.DONATION_START_SECRET;
   if (!expected || !secretMatches(secret, expected)) {
     throw new Error("Unauthorized");
   }
+}
+
+/** How many replacements the page follows from the session's gift. */
+const MAX_REPLACEMENT_HOPS = 5;
+
+/**
+ * The gift a session manages, or null for an unknown, expired or malformed
+ * session. A gift replaced by a change (YKPAY-18) hands over to its paid
+ * replacement, so the same link and session keep working after a change:
+ * an unpaid replacement is never followed, the old gift stays in charge.
+ */
+async function sessionGift(
+  ctx: QueryCtx,
+  sessionToken: string,
+): Promise<Doc<"monthlyGifts"> | null> {
+  if (!isManageToken(sessionToken)) return null;
+  const sessionHash = await hashManageToken(sessionToken);
+  const session = await ctx.db
+    .query("donorManageTokens")
+    .withIndex("by_token_hash", (q) => q.eq("tokenHash", sessionHash))
+    .first();
+  if (
+    !session ||
+    session.kind !== "session" ||
+    !tokenUsable(session, Date.now())
+  ) {
+    return null;
+  }
+  let gift = await ctx.db.get(session.monthlyGiftId);
+  for (let hop = 0; gift && hop < MAX_REPLACEMENT_HOPS; hop++) {
+    if (gift.stopReason !== "replaced") break;
+    const from: Id<"monthlyGifts"> = gift._id;
+    const replacements = await ctx.db
+      .query("monthlyGifts")
+      .withIndex("by_replaces", (q) => q.eq("replacesGiftId", from))
+      .order("desc")
+      .take(20);
+    const paid = replacements.find(
+      (row) => row.state !== "pending" && row.lastPaidAt !== undefined,
+    );
+    if (!paid) break;
+    gift = paid;
+  }
+  return gift;
 }
 
 /**
@@ -140,20 +188,7 @@ export const view = query({
   ),
   handler: async (ctx, { secret, sessionToken }) => {
     checkSecret(secret);
-    if (!isManageToken(sessionToken)) return null;
-    const sessionHash = await hashManageToken(sessionToken);
-    const session = await ctx.db
-      .query("donorManageTokens")
-      .withIndex("by_token_hash", (q) => q.eq("tokenHash", sessionHash))
-      .first();
-    if (
-      !session ||
-      session.kind !== "session" ||
-      !tokenUsable(session, Date.now())
-    ) {
-      return null;
-    }
-    const gift = await ctx.db.get(session.monthlyGiftId);
+    const gift = await sessionGift(ctx, sessionToken);
     if (!gift) return null;
     const recent = await ctx.db
       .query("donations")
@@ -186,6 +221,57 @@ export const view = query({
       donorEmail: gift.donorEmail,
       donorPhone: gift.donorPhone,
       payments,
+    };
+  },
+});
+
+/**
+ * The donor's stop button, after they confirmed it on the page (YKPAY-18).
+ * The shared stop (convex/donations/stop.ts): the gift is `stopping` until
+ * Paymob confirms, and only then `stopped`. Pressing twice changes nothing
+ * more. Null for an unknown or expired session.
+ */
+export const stop = mutation({
+  args: { secret: v.string(), sessionToken: v.string() },
+  returns: v.union(v.null(), giftStopResultValidator),
+  handler: async (ctx, { secret, sessionToken }) => {
+    checkSecret(secret);
+    const gift = await sessionGift(ctx, sessionToken);
+    if (!gift) return null;
+    return await requestGiftStop(ctx, {
+      monthlyGiftId: gift._id,
+      reason: "donor",
+      actor: "donor",
+    });
+  },
+});
+
+/** What a change from the donor page needs (convex/donations/start.ts). */
+export const giftForChange = internalQuery({
+  args: { sessionToken: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      monthlyGiftId: v.id("monthlyGifts"),
+      state: monthlyGiftStateValidator,
+      mode: paymobModeValidator,
+      language: languageValidator,
+      donorName: v.string(),
+      donorEmail: v.string(),
+      donorPhone: v.string(),
+    }),
+  ),
+  handler: async (ctx, { sessionToken }) => {
+    const gift = await sessionGift(ctx, sessionToken);
+    if (!gift) return null;
+    return {
+      monthlyGiftId: gift._id,
+      state: gift.state,
+      mode: gift.mode,
+      language: gift.language,
+      donorName: gift.donorName,
+      donorEmail: gift.donorEmail,
+      donorPhone: gift.donorPhone,
     };
   },
 });

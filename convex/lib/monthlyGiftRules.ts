@@ -133,8 +133,10 @@ export type MonthlyGiftRefusal =
   /** A renewal failed before the gift ever started. */
   | "not_started"
   /**
-   * A subscription appeared for a gift already stopping or ended (R5): the
-   * caller cancels it at once. Alert.
+   * A subscription appeared for a gift already ended (R5): the caller
+   * cancels it at once. Alert. (One that appears for a gift still
+   * `stopping` is linked, and the caller cancels it at once: the donor
+   * asked to stop before Paymob's subscription came, which is no fault.)
    */
   | "subscription_for_stopped_gift"
   /** A different subscription is already linked to this gift. Alert. */
@@ -286,9 +288,9 @@ export function decideMonthlyGift(
           ? same()
           : refuse("already_linked");
       }
-      if (from === "stopping" || from === "ended") {
-        return refuse("subscription_for_stopped_gift");
-      }
+      if (from === "ended") return refuse("subscription_for_stopped_gift");
+      // Stopping: linked so the stop can cancel it (the caller does, at
+      // once, R5).
       return move(from, from, {
         paymobSubscriptionId: fact.subscriptionId,
         updatedAt: now,

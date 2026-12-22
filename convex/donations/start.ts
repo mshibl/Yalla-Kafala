@@ -5,17 +5,21 @@ import {
   action,
   internalMutation,
   internalQuery,
+  type ActionCtx,
   type MutationCtx,
 } from "../_generated/server";
 import {
   CHECKOUT_TTL_MS,
+  DONATION_CHANGE_CODES,
   DONATION_START_CODES,
   DONATION_START_LIMITS,
   attemptAllowed,
   checkDonationForm,
   decideKeyedAttempt,
   splitDonorName,
+  type DonationChangeCode,
   type DonationStartCode,
+  type DonationStartForm,
 } from "../lib/donationStart";
 import { financeUserId } from "../lib/finance";
 import { decideMonthlyGift } from "../lib/monthlyGiftRules";
@@ -24,7 +28,7 @@ import { newDonationReference } from "../lib/reference";
 import { secretMatches } from "../lib/secrets";
 import { getPaymobClient, type StartPaymentResult } from "../paymob/client";
 import { PaymobError, PaymobUnavailableError } from "../paymob/errors";
-import { donationSettings } from "./settings";
+import { donationSettings, type DonationSettings } from "./settings";
 import {
   checkoutClosedReasonValidator,
   languageValidator,
@@ -56,6 +60,11 @@ import {
 // ordinary donation; convex/donations/monthly.ts links the subscription to
 // the gift and turns each renewal into a donation. A monthly gift by wallet
 // is refused (MONTHLY_CARD_ONLY): wallets can't renew.
+//
+// `startChange` (YKPAY-18) runs the same steps from the donor page: a new
+// monthly gift with `replacesGiftId` set, the donor's details copied from
+// the gift it replaces. The old gift is stopped only once the new one's
+// first payment is paid (convex/donations/stop.ts).
 //
 // Nothing here logs a donor detail, the checkout address or a key (R6).
 
@@ -90,6 +99,28 @@ type StartResult =
   | { ok: false; code: DonationStartCode };
 
 const refuse = (code: DonationStartCode): StartResult => ({ ok: false, code });
+
+const isStartCode = (code: string): code is DonationStartCode =>
+  (DONATION_START_CODES as readonly string[]).includes(code);
+
+const changeCodeValidator = v.union(
+  ...[...DONATION_START_CODES, ...DONATION_CHANGE_CODES].map((code) =>
+    v.literal(code),
+  ),
+);
+
+const changeResultValidator = v.union(
+  v.object({
+    ok: v.literal(true),
+    checkoutUrl: v.string(),
+    reference: v.string(),
+  }),
+  v.object({ ok: v.literal(false), code: changeCodeValidator }),
+);
+
+type ChangeResult =
+  | { ok: true; checkoutUrl: string; reference: string }
+  | { ok: false; code: DonationStartCode | DonationChangeCode };
 
 /** What the donor sees as the item on Paymob's checkout. */
 const ITEM_NAME = {
@@ -166,96 +197,193 @@ export const startDonation = action({
 
     const checked = checkDonationForm(args.form);
     if (!checked.ok) return refuse(checked.code);
-    const { form } = checked;
-    if (!isReturnUrl(args.redirectionUrl)) return refuse("UNAVAILABLE");
-
-    // Build the client before saving anything: an unavailable Paymob leaves
-    // no row behind.
-    let paymob;
-    try {
-      paymob = getPaymobClient(ctx, settings);
-    } catch (error) {
-      if (error instanceof PaymobUnavailableError) return refuse("UNAVAILABLE");
-      throw error;
-    }
-
-    const ip = args.clientIp?.trim();
-    const monthly = form.frequency === "monthly";
-    const begun = await ctx.runMutation(internal.donations.start.begin, {
-      key: form.key,
-      frequency: form.frequency,
-      amountPiastres: wholePoundsToPiastres(form.amountPounds),
-      name: form.name,
-      email: form.email,
-      phone: form.phone,
-      language: form.language,
-      mode: settings.mode,
+    const result = await startChecked(ctx, {
+      settings,
+      secret: expected,
+      form: checked.form,
       startedBy,
-      ipKey: ip ? await limitKey("ip", ip, expected) : undefined,
-      emailKey: await limitKey("email", form.email, expected),
+      clientIp: args.clientIp,
+      redirectionUrl: args.redirectionUrl,
     });
-    if (begun.kind === "refuse") return refuse(begun.code);
-    if (begun.kind === "reuse") {
-      return {
-        ok: true,
-        checkoutUrl: begun.checkoutUrl,
-        reference: begun.reference,
-      };
-    }
-
-    // The row is saved: now, and only now, Paymob. Sent once (R4).
-    try {
-      const input = {
-        reference: begun.reference,
-        amount: wholePoundsToPiastres(form.amountPounds),
-        itemName: ITEM_NAME[form.frequency][form.language],
-        donor: {
-          ...splitDonorName(form.name),
-          email: form.email,
-          phoneNumber: form.phone,
-        },
-        redirectionUrl: args.redirectionUrl,
-      };
-      // Monthly: card only, on the shared plan (ensurePlan finds or makes
-      // it and saves it in paymobPlans). One-time: card and wallet (U8).
-      const started: StartPaymentResult & { paymobPlanId?: string } = monthly
-        ? await paymob.startSubscription(input)
-        : await paymob.startPayment({ ...input, methods: ["card", "wallet"] });
-      await ctx.runMutation(internal.donations.start.checkoutReady, {
-        donationId: begun.donationId,
-        checkoutUrl: started.checkoutUrl,
-        paymobIntentionId: started.intentionId,
-        paymobOrderId: started.paymobOrderId,
-        ...(started.paymobPlanId !== undefined
-          ? { paymobPlanId: started.paymobPlanId }
-          : {}),
-      });
-      return {
-        ok: true,
-        checkoutUrl: started.checkoutUrl,
-        reference: begun.reference,
-      };
-    } catch (error) {
-      // TEMPORARY: Paymob may have made the intention. Close the row to new
-      // use, keep it pending for the lookup, never resend (R4).
-      const code = error instanceof PaymobError ? error.code : undefined;
-      const reason =
-        code === "TEMPORARY"
-          ? "timed_out"
-          : code === "REJECTED"
-            ? "refused"
-            : "failed";
-      await ctx.runMutation(internal.donations.start.closeCheckout, {
-        donationId: begun.donationId,
-        reason,
-        detail: code ?? (error instanceof Error ? error.name : "unknown"),
-      });
-      // Paymob refusing a valid form is most likely the amount (or the
-      // donor's bank's limit behind it): ask for a smaller one.
-      return refuse(reason === "refused" ? "AMOUNT_REFUSED" : "UNAVAILABLE");
-    }
+    // Change codes come only with replacesGiftId, never from here.
+    if (!result.ok && !isStartCode(result.code)) return refuse("UNAVAILABLE");
+    return result as StartResult;
   },
 });
+
+/**
+ * Changes the amount or the card of the donor page's gift (YKPAY-18): a new
+ * monthly gift for the same donor that replaces the session's gift. The
+ * new gift's first payment is taken now, on Paymob's checkout; only once
+ * it is paid is the old gift stopped (convex/donations/stop.ts
+ * replacementPaid). Unpaid, the old gift stays exactly as it is. A new
+ * card is a change with the same amount.
+ *
+ * U12 (changing a subscription in place on Paymob) is unproved (YKPAY-3),
+ * so a change never edits the old subscription.
+ *
+ * Changes are allowed while donations are closed: they keep an existing
+ * gift going rather than start a new one (R8, assumed).
+ */
+export const startChange = action({
+  args: {
+    secret: v.string(),
+    /** The page's session token, from the HTTP-only cookie. */
+    sessionToken: v.string(),
+    amountPounds: v.number(),
+    /** The change form's one-time key. */
+    key: v.string(),
+    clientIp: v.optional(v.string()),
+    redirectionUrl: v.string(),
+  },
+  returns: changeResultValidator,
+  handler: async (ctx, args): Promise<ChangeResult> => {
+    const expected = process.env.DONATION_START_SECRET;
+    if (!secretMatches(args.secret, expected) || !expected) {
+      throw new Error("Unauthorized");
+    }
+    const gift = await ctx.runQuery(internal.donations.manage.giftForChange, {
+      sessionToken: args.sessionToken,
+    });
+    if (!gift) return { ok: false, code: "SESSION_EXPIRED" };
+    if (gift.state !== "active" && gift.state !== "payment_failed") {
+      return { ok: false, code: "NOT_CHANGEABLE" };
+    }
+
+    const settings = donationSettings();
+    if (!settings.available || settings.mode !== gift.mode) {
+      return { ok: false, code: "UNAVAILABLE" };
+    }
+
+    const checked = checkDonationForm({
+      amountPounds: args.amountPounds,
+      frequency: "monthly",
+      method: "card",
+      name: gift.donorName,
+      email: gift.donorEmail,
+      phone: gift.donorPhone,
+      language: gift.language,
+      consent: true,
+      key: args.key,
+    });
+    if (!checked.ok) return { ok: false, code: checked.code };
+    return await startChecked(ctx, {
+      settings,
+      secret: expected,
+      form: checked.form,
+      clientIp: args.clientIp,
+      redirectionUrl: args.redirectionUrl,
+      replacesGiftId: gift.monthlyGiftId,
+    });
+  },
+});
+
+/**
+ * Everything after the form check, shared by a new donation and a change:
+ * `begin`, then Paymob (sent once, R4), then the checkout saved or closed.
+ */
+async function startChecked(
+  ctx: ActionCtx,
+  args: {
+    settings: Extract<DonationSettings, { available: true }>;
+    secret: string;
+    form: DonationStartForm;
+    startedBy?: string;
+    clientIp?: string;
+    redirectionUrl: string;
+    replacesGiftId?: Id<"monthlyGifts">;
+  },
+): Promise<ChangeResult> {
+  const { settings, form } = args;
+  if (!isReturnUrl(args.redirectionUrl)) return refuse("UNAVAILABLE");
+
+  // Build the client before saving anything: an unavailable Paymob leaves
+  // no row behind.
+  let paymob;
+  try {
+    paymob = getPaymobClient(ctx, settings);
+  } catch (error) {
+    if (error instanceof PaymobUnavailableError) return refuse("UNAVAILABLE");
+    throw error;
+  }
+
+  const ip = args.clientIp?.trim();
+  const monthly = form.frequency === "monthly";
+  const begun = await ctx.runMutation(internal.donations.start.begin, {
+    key: form.key,
+    frequency: form.frequency,
+    amountPiastres: wholePoundsToPiastres(form.amountPounds),
+    name: form.name,
+    email: form.email,
+    phone: form.phone,
+    language: form.language,
+    mode: settings.mode,
+    startedBy: args.startedBy,
+    ipKey: ip ? await limitKey("ip", ip, args.secret) : undefined,
+    emailKey: await limitKey("email", form.email, args.secret),
+    ...(args.replacesGiftId ? { replacesGiftId: args.replacesGiftId } : {}),
+  });
+  if (begun.kind === "refuse") return { ok: false, code: begun.code };
+  if (begun.kind === "reuse") {
+    return {
+      ok: true,
+      checkoutUrl: begun.checkoutUrl,
+      reference: begun.reference,
+    };
+  }
+
+  // The row is saved: now, and only now, Paymob. Sent once (R4).
+  try {
+    const input = {
+      reference: begun.reference,
+      amount: wholePoundsToPiastres(form.amountPounds),
+      itemName: ITEM_NAME[form.frequency][form.language],
+      donor: {
+        ...splitDonorName(form.name),
+        email: form.email,
+        phoneNumber: form.phone,
+      },
+      redirectionUrl: args.redirectionUrl,
+    };
+    // Monthly: card only, on the shared plan (ensurePlan finds or makes
+    // it and saves it in paymobPlans). One-time: card and wallet (U8).
+    const started: StartPaymentResult & { paymobPlanId?: string } = monthly
+      ? await paymob.startSubscription(input)
+      : await paymob.startPayment({ ...input, methods: ["card", "wallet"] });
+    await ctx.runMutation(internal.donations.start.checkoutReady, {
+      donationId: begun.donationId,
+      checkoutUrl: started.checkoutUrl,
+      paymobIntentionId: started.intentionId,
+      paymobOrderId: started.paymobOrderId,
+      ...(started.paymobPlanId !== undefined
+        ? { paymobPlanId: started.paymobPlanId }
+        : {}),
+    });
+    return {
+      ok: true,
+      checkoutUrl: started.checkoutUrl,
+      reference: begun.reference,
+    };
+  } catch (error) {
+    // TEMPORARY: Paymob may have made the intention. Close the row to new
+    // use, keep it pending for the lookup, never resend (R4).
+    const code = error instanceof PaymobError ? error.code : undefined;
+    const reason =
+      code === "TEMPORARY"
+        ? "timed_out"
+        : code === "REJECTED"
+          ? "refused"
+          : "failed";
+    await ctx.runMutation(internal.donations.start.closeCheckout, {
+      donationId: begun.donationId,
+      reason,
+      detail: code ?? (error instanceof Error ? error.name : "unknown"),
+    });
+    // Paymob refusing a valid form is most likely the amount (or the
+    // donor's bank's limit behind it): ask for a smaller one.
+    return refuse(reason === "refused" ? "AMOUNT_REFUSED" : "UNAVAILABLE");
+  }
+}
 
 /** The caller's Clerk ID when they hold the finance role, else null. */
 export const financeCaller = internalQuery({
@@ -287,7 +415,7 @@ async function countAttempt(
 }
 
 const beginResultValidator = v.union(
-  v.object({ kind: v.literal("refuse"), code: startCodeValidator }),
+  v.object({ kind: v.literal("refuse"), code: changeCodeValidator }),
   v.object({
     kind: v.literal("reuse"),
     checkoutUrl: v.string(),
@@ -317,10 +445,23 @@ export const begin = internalMutation({
     startedBy: v.optional(v.string()),
     ipKey: v.optional(v.string()),
     emailKey: v.string(),
+    /** A change from the donor page: the monthly gift this one replaces. */
+    replacesGiftId: v.optional(v.id("monthlyGifts")),
   },
   returns: beginResultValidator,
   handler: async (ctx, args) => {
     const now = Date.now();
+    if (args.replacesGiftId) {
+      const old = await ctx.db.get(args.replacesGiftId);
+      if (
+        !old ||
+        old.mode !== args.mode ||
+        args.frequency !== "monthly" ||
+        (old.state !== "active" && old.state !== "payment_failed")
+      ) {
+        return { kind: "refuse" as const, code: "NOT_CHANGEABLE" as const };
+      }
+    }
     const latest = await ctx.db
       .query("donations")
       .withIndex("by_idempotency_key", (q) => q.eq("idempotencyKey", args.key))
@@ -361,6 +502,29 @@ export const begin = internalMutation({
       return { kind: "refuse" as const, code: "ALREADY_PAID" as const };
     }
 
+    // One open change per gift: a second checkout could leave the donor
+    // with two new gifts. The same form's key gets its checkout back above.
+    if (args.replacesGiftId) {
+      const replacesGiftId = args.replacesGiftId;
+      const changes = await ctx.db
+        .query("monthlyGifts")
+        .withIndex("by_replaces", (q) => q.eq("replacesGiftId", replacesGiftId))
+        .order("desc")
+        .take(20);
+      for (const change of changes) {
+        if (change.state !== "pending" || !change.firstDonationId) continue;
+        const first = await ctx.db.get(change.firstDonationId);
+        if (
+          first &&
+          first.state === "pending" &&
+          first.checkoutState !== "closed" &&
+          (first.expiresAt === undefined || now < first.expiresAt)
+        ) {
+          return { kind: "refuse" as const, code: "CHANGE_OPEN" as const };
+        }
+      }
+    }
+
     // A new attempt: count it against this IP and this email.
     const counters = [
       await countAttempt(
@@ -399,6 +563,9 @@ export const begin = internalMutation({
             language: args.language,
             mode: args.mode,
             state: "pending",
+            ...(args.replacesGiftId
+              ? { replacesGiftId: args.replacesGiftId }
+              : {}),
             createdAt: now,
             updatedAt: now,
           })
@@ -442,6 +609,9 @@ export const begin = internalMutation({
         action: "monthly_start",
         toState: "pending",
         actor: args.startedBy ?? "donor",
+        ...(args.replacesGiftId
+          ? { detail: `replaces:${args.replacesGiftId}` }
+          : {}),
         time: now,
       });
     }

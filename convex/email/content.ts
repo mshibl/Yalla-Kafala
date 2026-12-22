@@ -62,6 +62,13 @@ export function staffAlertEmail(facts: StaffAlertFacts): EmailMessage {
       ...optional("Paymob transaction", facts.paymobTransactionId),
       ...optional("Paymob subscription", facts.paymobSubscriptionId),
       `Raised: ${new Date(facts.createdAt).toISOString()}`,
+      // R5: a charge after a stop is offered to staff as a refund.
+      ...(facts.alertKind === "charge_after_stop"
+        ? [
+            "",
+            "This charge came after the gift was stopped or replaced: refund this donation in full.",
+          ]
+        : []),
       "",
       "Open alerts are listed in the site's admin.",
     ].join("\n"),

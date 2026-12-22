@@ -84,7 +84,10 @@ makes a gift `payment_failed` (YKPAY-19, `enqueueRenewalFailedEmail`): one
 per failure period, keyed by the gift's last successful payment
 (`renewalFailedEmailKey`). `manage_link` rows are queued by "Email me a new
 link" on the donor page (`donations/manage:requestLink`, YKPAY-17), one per
-monthly gift of the address. `stopped` rows: plan item 13 (YKPAY-18).
+monthly gift of the address. `stopped` rows are queued when Paymob has
+confirmed a stop and the gift ends (`enqueueGiftStoppedEmail`, YKPAY-18),
+once per gift (`stoppedEmailKey`); a gift replaced by a changed amount or
+card gets none.
 
 **Preview:** `/admin/email-preview` (finance only, `email/preview:templates`)
 shows every template in both languages with made-up data, at phone and

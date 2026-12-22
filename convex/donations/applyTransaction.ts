@@ -20,6 +20,7 @@ import { newDonationReference } from "../lib/reference";
 import { internal } from "../_generated/api";
 import {
   enqueueDonationEmail,
+  enqueueGiftStoppedEmail,
   enqueueRenewalFailedEmail,
   insertStaffAlert,
 } from "../email/outbox";
@@ -202,9 +203,12 @@ export async function applyGiftFact(
     transactionId?: string;
     subscriptionId?: string;
     donationId?: Id<"donations">;
+    /** "system" (the default), "donor", or a finance user's Clerk ID. */
+    actor?: string;
   },
   now: number,
 ): Promise<MonthlyGiftDecision | null> {
+  const actor = note.actor ?? "system";
   const gift = await ctx.db.get(giftId);
   if (!gift) return null;
   const decision = decideMonthlyGift(gift, fact, now);
@@ -223,10 +227,26 @@ export async function applyGiftFact(
       action: `monthly_${fact.type}`,
       fromState: decision.from,
       toState: decision.to,
-      actor: "system",
+      actor,
       ...(detail ? { detail } : {}),
       time: now,
     });
+    // Paymob confirmed the stop (R5): only now does the donor hear it
+    // stopped, once per gift (plan item 13).
+    if (decision.from === "stopping" && decision.to === "ended") {
+      await enqueueGiftStoppedEmail(ctx, { ...gift, ...decision.patch }, now);
+    }
+    // A replacement (changed amount or card) was paid: now, and only now,
+    // the gift it replaces is stopped (plan item 13, convex/donations/stop.ts).
+    if (
+      fact.type === "first_payment_paid" &&
+      decision.from === "pending" &&
+      gift.replacesGiftId
+    ) {
+      await ctx.scheduler.runAfter(0, internal.donations.stop.replacementPaid, {
+        monthlyGiftId: giftId,
+      });
+    }
     return decision;
   }
   await ctx.db.insert("donationAudit", {
@@ -234,7 +254,7 @@ export async function applyGiftFact(
     donationId: note.donationId,
     action: `refused_monthly_${fact.type}`,
     fromState: gift.state,
-    actor: "system",
+    actor,
     detail: detail ? `${decision.reason} ${detail}` : decision.reason,
     time: now,
   });

@@ -42,6 +42,14 @@ const NOTE_ERRORS: Record<string, string> = {
 };
 
 /**
+ * A charge taken after the donor asked to stop, or on an old gift after its
+ * replacement was paid (R5): recorded as a payment, and offered to staff as
+ * a refund of that donation (refunds: YKPAY-22).
+ */
+const CHARGE_AFTER_STOP_OFFER =
+  "Refund offered: this charge came after the gift was stopped or replaced. Refund this donation in full.";
+
+/**
  * /admin/donation-alerts (YKPAY plan item 17): staff alerts (unmatched
  * payments, wrong amounts, overdue stops, refund problems…), open or
  * handled, each marked handled with a note; and the emails the sender gave
@@ -116,6 +124,11 @@ function AlertTable({ state }: { state: "open" | "resolved" }) {
                   {alert.detail ? (
                     <span className="block text-xs text-gray-500">
                       {alert.detail}
+                    </span>
+                  ) : null}
+                  {alert.kind === "charge_after_stop" ? (
+                    <span className="block text-xs font-medium text-amber-800">
+                      {CHARGE_AFTER_STOP_OFFER}
                     </span>
                   ) : null}
                 </TableCell>

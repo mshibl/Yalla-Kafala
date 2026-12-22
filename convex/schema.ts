@@ -231,6 +231,7 @@ export default defineSchema({
     .index("by_state_next_charge", ["state", "nextChargeAt"])
     .index("by_email_created", ["donorEmail", "createdAt"])
     .index("by_first_donation", ["firstDonationId"])
+    .index("by_replaces", ["replacesGiftId"])
     .index("by_created", ["createdAt"]),
 
   // The donor page's private links and sessions (plan item 13, YKPAY-17,

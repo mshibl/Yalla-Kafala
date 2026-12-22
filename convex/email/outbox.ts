@@ -13,6 +13,7 @@ import {
   renewalFailedEmailKey,
   resendIdempotencyKey,
   staffAlertEmailKey,
+  stoppedEmailKey,
   voidEmailKey,
 } from "../lib/emailRules";
 import type { DonationState } from "../lib/donationRules";
@@ -153,6 +154,31 @@ export async function enqueueRenewalFailedEmail(
     mode: gift.mode,
     language: gift.language,
     donationId,
+    amountPiastres: gift.amountPiastres,
+    eventAt: now,
+  });
+}
+
+/**
+ * Queues the donor's "your monthly gift has stopped" email, once per gift
+ * (stoppedEmailKey), in the step where Paymob's confirmed cancel ends it
+ * (plan item 13, R5). About the gift's first donation, whose reference the
+ * mail shows. A gift replaced by a new one (changed amount or card) gets
+ * none: the new gift's own mail tells the donor.
+ */
+export async function enqueueGiftStoppedEmail(
+  ctx: MutationCtx,
+  gift: Doc<"monthlyGifts">,
+  now: number,
+): Promise<void> {
+  if (!gift.firstDonationId || gift.stopReason === "replaced") return;
+  await enqueueEmail(ctx, {
+    kind: "stopped",
+    to: "donor",
+    dedupeKey: stoppedEmailKey(gift._id),
+    mode: gift.mode,
+    language: gift.language,
+    donationId: gift.firstDonationId,
     amountPiastres: gift.amountPiastres,
     eventAt: now,
   });

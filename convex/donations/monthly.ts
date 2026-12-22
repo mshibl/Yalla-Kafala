@@ -42,7 +42,10 @@ import { paymobModeValidator } from "./validators";
 //   becomes a new `monthly_renewal` donation. Order doesn't matter: the
 //   rules apply each transaction ID once and a newer payment always wins.
 // - A subscription that appears for a gift already stopping or ended is
-//   cancelled at once (R5) and alerted. A cancel whose outcome is unknown is
+//   cancelled at once (R5); for an ended gift staff are alerted too (a
+//   stopping one is linked first: the donor stopped before it came, and
+//   the stop's own retries in convex/donations/stop.ts back the cancel
+//   up). A cancel whose outcome is unknown is
 //   tried again (cancel reads the state first, so it is never sent twice
 //   for a cancelled subscription), then alerted as `stop_overdue`.
 // - A live subscription no gift knows about is alerted once
@@ -290,6 +293,15 @@ export const linkSubscription = internalMutation({
       }
       return { kind: "conflict", monthlyGiftId: gift._id };
     }
+    // The donor asked to stop before the subscription came: now linked,
+    // cancel it at once (R5). Its stop's own retries back this up.
+    if (decision?.kind === "change" && decision.to === "stopping") {
+      if (subscriptionState === "canceled") {
+        await confirmStopped(ctx, gift._id, subscriptionId, now);
+        return { kind: "linked", monthlyGiftId: gift._id };
+      }
+      return { kind: "cancel", monthlyGiftId: gift._id };
+    }
     return { kind: "linked", monthlyGiftId: gift._id };
   },
 });
@@ -347,6 +359,9 @@ export const strayCancelResult = internalMutation({
       await confirmStopped(ctx, monthlyGiftId, subscriptionId, now);
       return null;
     }
+    // A gift being stopped has its own tries and its own overdue alert
+    // (convex/donations/stop.ts): one alert, not two.
+    if (gift.state === "stopping") return null;
     const wait = STRAY_CANCEL_WAITS_MS[attempt];
     if (wait !== undefined) {
       await ctx.scheduler.runAfter(

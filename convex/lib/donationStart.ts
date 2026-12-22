@@ -55,6 +55,32 @@ export const DONATION_START_STATUS: Readonly<
   MONTHLY_CARD_ONLY: 400,
 };
 
+/**
+ * Why changing a monthly gift's amount or card from the donor page
+ * (YKPAY-18) was refused, besides the start codes above. A change starts a
+ * new monthly gift that replaces the old one once its first payment is
+ * paid.
+ */
+export const DONATION_CHANGE_CODES = [
+  /** The page's session is unknown or expired: open the link again. */
+  "SESSION_EXPIRED",
+  /** The gift isn't charging (stopping, stopped, or not started yet). */
+  "NOT_CHANGEABLE",
+  /** Another change of this gift is waiting for payment. */
+  "CHANGE_OPEN",
+] as const;
+
+export type DonationChangeCode = (typeof DONATION_CHANGE_CODES)[number];
+
+/** The HTTP status the change endpoint answers each change code with. */
+export const DONATION_CHANGE_STATUS: Readonly<
+  Record<DonationChangeCode, number>
+> = {
+  SESSION_EXPIRED: 401,
+  NOT_CHANGEABLE: 409,
+  CHANGE_OPEN: 409,
+};
+
 /** How often the donor gives (plan item 12: monthly is by card only). */
 export const DONATION_FREQUENCIES = ["once", "monthly"] as const;
 export type DonationFrequency = (typeof DONATION_FREQUENCIES)[number];

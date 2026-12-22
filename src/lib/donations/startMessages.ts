@@ -3,7 +3,10 @@
  * (YKPAY plan item 7, R10): one message per code, in English and Arabic.
  * The codes and their rules are in `convex/lib/donationStart.ts`.
  */
-import type { DonationStartCode } from "../../../convex/lib/donationStart";
+import type {
+  DonationChangeCode,
+  DonationStartCode,
+} from "../../../convex/lib/donationStart";
 
 export type DonationStartMessage = { en: string; ar: string };
 
@@ -49,5 +52,26 @@ export const DONATION_START_MESSAGES: Readonly<
   MONTHLY_CARD_ONLY: {
     en: "Monthly donations are by card only. To give by mobile wallet, choose One time.",
     ar: "التبرع الشهري بالبطاقة فقط. للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».",
+  },
+};
+
+/**
+ * What the donor page shows for each refusal of `POST
+ * /api/donate/manage/change` (YKPAY-18) beyond the start codes above.
+ */
+export const DONATION_CHANGE_MESSAGES: Readonly<
+  Record<DonationChangeCode, DonationStartMessage>
+> = {
+  SESSION_EXPIRED: {
+    en: "This page has expired. Open the link in your latest email again, or ask for a new link.",
+    ar: "انتهت صلاحية هذه الصفحة. افتح الرابط في أحدث رسالة وصلتك مرة أخرى، أو اطلب رابطًا جديدًا.",
+  },
+  NOT_CHANGEABLE: {
+    en: "This monthly donation can't be changed now, because it is stopping or has stopped.",
+    ar: "لا يمكن تغيير هذا التبرع الشهري الآن، لأنه قيد الإيقاف أو تم إيقافه.",
+  },
+  CHANGE_OPEN: {
+    en: "A change to this donation is already waiting for payment. Finish it in the other window, or try again in an hour.",
+    ar: "هناك تغيير لهذا التبرع في انتظار الدفع بالفعل. أكمله في النافذة الأخرى، أو حاول مرة أخرى بعد ساعة.",
   },
 };

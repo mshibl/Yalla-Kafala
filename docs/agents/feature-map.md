@@ -171,10 +171,23 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
   Active, Last payment didn't go through, Stopping, Stopped), the amount a
   month, the next payment date (a date, no time), the card's last four
   digits, the start date, up to six last payments (date, amount, status),
-  the donor's name, email and mobile number (masked in bug reports), and how
-  to stop or change it (write to us, until the stop and change buttons
-  arrive). A test gift says so. Opening the link or the page changes
+  the donor's name, email and mobile number (masked in bug reports), and a
+  contact note. A test gift says so. Opening the link or the page changes
   nothing; the page closes after two hours.
+- An Active or Last-payment-didn't-go-through gift shows "Change your gift"
+  and "Stop your gift". Change: "New monthly amount (EGP)" with "Change
+  amount", and "Use a new card"; the text says the first payment on the
+  new gift is taken now and the current gift stops once it goes through.
+  Either opens Paymob's checkout (fake locally) for a new monthly gift; the
+  same amount says "That's your current amount". A second change while one
+  waits for payment is refused ("already waiting for payment"). After the
+  new gift is paid, the same link shows the new gift; unpaid, the old gift
+  is unchanged. Stop: "Stop my monthly gift", then "Are you sure…" with
+  "Yes, stop it" / "Keep my gift". The badge turns "Stopping" with "We're
+  stopping your gift…" until Paymob confirms, then "Stopped" with "Your
+  monthly gift has stopped…" and a "stopped" email (the page looks again
+  every 10 seconds for two minutes). A stop not confirmed after an hour
+  raises a "Stop overdue" alert.
 - An expired, wrong or malformed link: "This link has expired or isn't
   valid" with "Email me a new link". With no link at all: "Open your
   monthly gift" with the same form. The form answers the same for any valid

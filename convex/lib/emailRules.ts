@@ -74,6 +74,14 @@ export function renewalFailedEmailKey(
   return `renewal_failed:${monthlyGiftId}:${lastPaidAt ?? "never"}`;
 }
 
+/**
+ * The outbox key for a stopped monthly gift (plan item 13): one email per
+ * gift, ever, however many times its stop is confirmed.
+ */
+export function stoppedEmailKey(monthlyGiftId: string): string {
+  return `stopped:${monthlyGiftId}`;
+}
+
 /** The outbox key for a staff alert. */
 export function staffAlertEmailKey(alertId: string): string {
   return `staff_alert:${alertId}`;

@@ -21,6 +21,7 @@ import type * as donations_monthly from "../donations/monthly.js";
 import type * as donations_settings from "../donations/settings.js";
 import type * as donations_start from "../donations/start.js";
 import type * as donations_status from "../donations/status.js";
+import type * as donations_stop from "../donations/stop.js";
 import type * as email_content from "../email/content.js";
 import type * as email_outbox from "../email/outbox.js";
 import type * as email_preview from "../email/preview.js";
@@ -89,6 +90,7 @@ declare const fullApi: ApiFromModules<{
   "donations/settings": typeof donations_settings;
   "donations/start": typeof donations_start;
   "donations/status": typeof donations_status;
+  "donations/stop": typeof donations_stop;
   "email/content": typeof email_content;
   "email/outbox": typeof email_outbox;
   "email/preview": typeof email_preview;

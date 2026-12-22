@@ -96,12 +96,36 @@ No Paymob key is needed or read in fake mode.
 - A renewal's transaction callback that comes before its subscription is
   read waits (`AWAITS_SUBSCRIPTION`, retried on the read-back timings) and
   is alerted as `unmatched_payment` only if no subscription read claims it.
-- A subscription for a gift already stopping or ended is cancelled at once
-  and alerted (`subscription_for_stopped_gift`); its charges are still
-  recorded (and alerted as `charge_after_stop`). An unconfirmed cancel is
-  tried again after 5 min, 1 h and 6 h, then alerted (`stop_overdue`).
+- A subscription for an ended gift is cancelled at once and alerted
+  (`subscription_for_stopped_gift`); its charges are still recorded (and
+  alerted as `charge_after_stop`). An unconfirmed cancel is tried again
+  after 5 min, 1 h and 6 h, then alerted (`stop_overdue`).
+- A subscription for a gift that is `stopping` (the donor asked before it
+  was linked) is linked and cancelled at once, with no alert: the stop's
+  own tries carry on from there.
 - A live subscription no gift knows is alerted once (`unknown_subscription`).
-- Not here yet: the donor's stop page (YKPAY plan item 13).
+
+## Stopping and changing a gift (YKPAY-18)
+
+- One function stops a gift: `requestGiftStop` in
+  `convex/donations/stop.ts`, used by the donor page
+  (`donations/manage:stop`) and, from YKPAY-22, the admin. The gift is
+  `stopping` until Paymob confirms; only then `ended`, with the donor's
+  `stopped` email (none for a replaced gift). Pressing twice changes
+  nothing more.
+- Each try calls `cancel` (which reads the subscription first, so it is
+  never resent once cancelled). A gift paid but not linked yet is looked up
+  by its first payment. Unconfirmed tries repeat after 1, 4, 10, 15 and
+  30 min, 1 h and 3 h, then every 6 h until confirmed; after an hour one
+  `stop_overdue` alert (`stop_not_confirmed`) is raised.
+- Change amount or card (`donations/start:startChange`): U12 is unproved
+  (YKPAY-3), so it starts a new monthly gift (`replacesGiftId`) whose first
+  payment is taken now. Only when that payment is paid is the old gift
+  stopped (reason `replaced`); unpaid, the old gift is untouched. A charge
+  on the old gift after that is recorded and alerted as
+  `charge_after_stop`, offered for refund on the alerts page. A second paid
+  replacement of the same gift is alerted (`other`,
+  `second_replacement_paid`).
 
 ## Failed renewals and the daily monthly check (YKPAY-19)
 

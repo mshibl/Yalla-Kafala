@@ -9,6 +9,10 @@
  */
 import { ROOT_DOMAIN } from "@/lib/region";
 import type { DonationState } from "../../../convex/lib/donationRules";
+import type {
+  DonationChangeCode,
+  DonationStartCode,
+} from "../../../convex/lib/donationStart";
 import { SESSION_TTL_MS } from "../../../convex/lib/manageLink";
 
 /** Holds the donor's session for one gift. */
@@ -34,6 +38,24 @@ export function donorManageCookieOptions(url: URL) {
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
     ...(onSite ? { domain: `.${ROOT_DOMAIN}` } : {}),
   };
+}
+
+/**
+ * Whether a POST that acts on the gift (stop, change) came from our own
+ * page. The cookie is SameSite=Lax, so another site's form can't send it
+ * anyway; this refuses such requests before reading the session at all.
+ */
+export function isSameOriginRequest(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const host = request.headers.get("host") ?? new URL(request.url).host;
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 export type MonthlyGiftState =
@@ -64,6 +86,27 @@ export type DonorManageResponse =
           at: number;
         }[];
       };
+    };
+
+/**
+ * The JSON `POST /api/donate/manage/stop` answers with (YKPAY-18):
+ * `stopping` until Paymob confirms, `stopped` after; `refused` when the
+ * gift can't be stopped from the page; `none` for no or an expired session.
+ */
+export type DonorStopResponse = {
+  result: "stopping" | "stopped" | "refused" | "none" | "unavailable";
+};
+
+/**
+ * The JSON `POST /api/donate/manage/change` answers with (YKPAY-18): the
+ * new gift's checkout, where its first payment is taken now.
+ */
+export type DonorChangeResponse =
+  | { ok: true; checkoutUrl: string }
+  | {
+      ok: false;
+      code: DonationStartCode | DonationChangeCode;
+      message: { en: string; ar: string };
     };
 
 /** The JSON `/api/donate/manage/new-link` answers with. */
