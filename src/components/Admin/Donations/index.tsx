@@ -46,9 +46,12 @@ import {
   ModeBanner,
   money,
   Personal,
+  REFUND_SOURCE_LABELS,
+  REFUND_STATE_LABELS,
   Section,
   when,
 } from "./shared";
+import { RefundForm, StopGiftButton } from "./RefundForm";
 
 /**
  * /admin/donations (YKPAY plan item 17): every payment attempt, paged and
@@ -354,9 +357,24 @@ function DonationDetail({ donationId }: { donationId: Id<"donations"> }) {
           </Field>
         ) : null}
       </dl>
+      {monthlyGift ? (
+        <StopGiftButton
+          monthlyGiftId={monthlyGift._id}
+          state={monthlyGift.state}
+        />
+      ) : null}
 
       <Section title="History">
         <AuditList entries={detail.audit} />
+      </Section>
+
+      <Section title="Refund">
+        <RefundForm
+          donationId={donation._id}
+          leftPiastres={detail.refundable.leftPiastres}
+          block={detail.refundable.block}
+          gift={monthlyGift}
+        />
       </Section>
 
       <Section title="Refunds">
@@ -367,9 +385,11 @@ function DonationDetail({ donationId }: { donationId: Id<"donations"> }) {
             {detail.refunds.map((refund) => (
               <li key={refund._id} className="border-b pb-1">
                 {when(refund.createdAt)} · {money(refund.amountPiastres)} ·{" "}
-                {refund.state} · {refund.source}
+                {REFUND_STATE_LABELS[refund.state]} ·{" "}
+                {REFUND_SOURCE_LABELS[refund.source]}
                 {refund.reason ? ` · ${refund.reason}` : ""}
                 {refund.error ? ` · ${refund.error}` : ""}
+                {refund.requestedBy ? ` · by ${refund.requestedBy}` : ""}
               </li>
             ))}
           </ul>

@@ -178,6 +178,32 @@ silent, and so is a lost callback. `reconcile.ts` (timings and pure rules in
   Paymob's dashboard show in its totals); failed and expired ones are looked
   up. Differences are applied through `applyTransaction`.
 
+## Refunds (YKPAY-22)
+
+`convex/finance/refunds.ts`, rules in `convex/lib/refundRules.ts`.
+
+- `requestRefund` (finance only) checks the reason and the amount typed
+  twice, then inserts a `claimed` `refunds` row in the same mutation, so
+  open claims count against what is left and two refunds at once can't
+  exceed the payment. Only then is `sendRefund` scheduled; it sends the
+  refund once.
+- Refunded: `succeeded`. Declined or a client error before sending:
+  `failed`. A timeout or unknown answer: `uncertain`, never sent again. A
+  claim with no answer after 10 minutes also turns `uncertain`.
+- An uncertain refund is settled by reading the paid transaction's refunded
+  total (`checkRefund`, after 1 min, 5 min, 15 min, 1 h, 3 h, then every
+  6 h). Uncertain rows are covered oldest first by the total; 5 reads that
+  don't cover it mark it `failed` with a `refund_not_seen_at_paymob` alert,
+  and 3 failed reads in a row alert `refund_unsettled`.
+- A total that covers more than our rows (and no claim is open) is a refund
+  made in Paymob's dashboard: a `paymob_dashboard` row is recorded
+  (`convex/donations/refundLedger.ts`, called by `applyTransaction`), from
+  callbacks and the daily reread alike.
+- The donation's refunded amount and the refund email come only from
+  `applyTransaction`. Every step goes in `donationAudit` with the staff
+  member. Refunding a monthly payment can stop the gift too; staff can also
+  stop a gift on its own (`stopMonthlyGift`, `requestGiftStop`).
+
 Every job works in batches of 20, one action each, chaining the next batch;
 a failure on one donation is logged (a code only) and the batch carries on.
 They check that donations are available, never that they are open, so they

@@ -133,6 +133,32 @@ export function downloadCsv(csv: string, name: string): void {
 const ERROR_TEXT: Record<string, string> = {
   BAD_RANGE: "Pick a from date before the to date.",
   RANGE_TOO_LONG: "Pick a range of at most a year.",
+  // Refunds (convex/finance/refunds.ts, convex/lib/refundRules.ts).
+  REASON_REQUIRED: "Write why you are refunding.",
+  REASON_TOO_LONG: "Keep the reason under 500 characters.",
+  AMOUNT_NOT_POSITIVE: "Type an amount above zero.",
+  AMOUNT_NOT_CONFIRMED: "The two amounts differ. Type the same amount twice.",
+  AMOUNT_TOO_LARGE:
+    "That is more than is left to refund (another refund may be in progress).",
+  NOT_REFUNDABLE: "Only a paid donation can be refunded.",
+  NO_TRANSACTION: "This donation has no Paymob payment to refund.",
+  WRONG_MODE:
+    "This donation was made in another Paymob mode than this backend uses.",
+  UNAVAILABLE: "Donations are unavailable on this backend.",
+  NOT_FOUND: "This donation no longer exists.",
+};
+
+/** What a refund's state means, for the refund list. */
+export const REFUND_STATE_LABELS: Record<string, string> = {
+  claimed: "Sending to Paymob",
+  uncertain: "Checking with Paymob",
+  succeeded: "Refunded",
+  failed: "Failed",
+};
+
+export const REFUND_SOURCE_LABELS: Record<string, string> = {
+  admin: "From this admin",
+  paymob_dashboard: "From Paymob's dashboard",
 };
 
 /** A ConvexError's code as a sentence, or a general message. */

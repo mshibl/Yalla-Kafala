@@ -42,6 +42,7 @@ import type * as finance_exports from "../finance/exports.js";
 import type * as finance_monthlyGifts from "../finance/monthlyGifts.js";
 import type * as finance_paymobReport from "../finance/paymobReport.js";
 import type * as finance_queries from "../finance/queries.js";
+import type * as finance_refunds from "../finance/refunds.js";
 import type * as finance_roles from "../finance/roles.js";
 import type * as http from "../http.js";
 import type * as lib_finance from "../lib/finance.js";
@@ -111,6 +112,7 @@ declare const fullApi: ApiFromModules<{
   "finance/monthlyGifts": typeof finance_monthlyGifts;
   "finance/paymobReport": typeof finance_paymobReport;
   "finance/queries": typeof finance_queries;
+  "finance/refunds": typeof finance_refunds;
   "finance/roles": typeof finance_roles;
   http: typeof http;
   "lib/finance": typeof lib_finance;

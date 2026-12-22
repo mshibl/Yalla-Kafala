@@ -14,6 +14,7 @@ import {
 } from "../lib/adminExport";
 import { DONATION_PAID_STATES } from "../lib/donationRules";
 import { requireFinance } from "../lib/finance";
+import { refundableLeft } from "../lib/refundRules";
 import {
   adminDonation,
   adminMonthlyGift,
@@ -156,9 +157,29 @@ export const donationDetail = query({
         .take(DETAIL_HISTORY_LIMIT),
       row.monthlyGiftId ? ctx.db.get(row.monthlyGiftId) : null,
     ]);
+    // What a refund may still take (convex/finance/refunds.ts checks it
+    // again on the server), or why this donation can't be refunded here.
+    const settings = donationSettings();
+    const refundBlock: string | undefined = !settings.available
+      ? "UNAVAILABLE"
+      : row.mode !== settings.mode
+        ? "WRONG_MODE"
+        : row.state !== "paid" && row.state !== "partly_refunded"
+          ? "NOT_REFUNDABLE"
+          : !row.paymobTransactionId
+            ? "NO_TRANSACTION"
+            : undefined;
     return {
       donation: adminDonation(row),
       monthlyGift: gift ? adminMonthlyGift(gift) : null,
+      refundable: {
+        leftPiastres: refundableLeft(
+          row.amountPiastres,
+          row.refundedPiastres,
+          refunds,
+        ),
+        ...(refundBlock ? { block: refundBlock } : {}),
+      },
       audit: audit.map((entry) => ({
         _id: entry._id,
         action: entry.action,
@@ -174,6 +195,7 @@ export const donationDetail = query({
         reason: refund.reason,
         source: refund.source,
         state: refund.state,
+        requestedBy: refund.requestedBy,
         error: refund.error,
         createdAt: refund.createdAt,
         settledAt: refund.settledAt,

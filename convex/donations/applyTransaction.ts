@@ -17,6 +17,7 @@ import {
   type MonthlyGiftRefusal,
 } from "../lib/monthlyGiftRules";
 import { newDonationReference } from "../lib/reference";
+import { settleRefunds } from "./refundLedger";
 import { internal } from "../_generated/api";
 import {
   enqueueDonationEmail,
@@ -657,6 +658,11 @@ export const applyTransaction = internalMutation({
         });
         if (row.monthlyGiftId) {
           await moveGift(row, fact, decision.to);
+        }
+        // Paymob's new refunded total settles our refund claims, and
+        // records a refund made in Paymob's dashboard (plan item 18).
+        if (fact.type === "refunded") {
+          await settleRefunds(ctx, row, row.refundedPiastres, now);
         }
         return;
       }

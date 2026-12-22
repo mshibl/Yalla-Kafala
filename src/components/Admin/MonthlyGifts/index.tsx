@@ -44,6 +44,7 @@ import {
   Section,
   when,
 } from "../Donations/shared";
+import { StopGiftButton } from "../Donations/RefundForm";
 
 /**
  * /admin/monthly-gifts (YKPAY plan item 17): every monthly gift, paged and
@@ -284,6 +285,7 @@ function MonthlyGiftDetail({
         <Field label="Paymob subscription">{gift.paymobSubscriptionId}</Field>
         <Field label="Replaces gift">{gift.replacesGiftId}</Field>
       </dl>
+      <StopGiftButton monthlyGiftId={gift._id} state={gift.state} />
 
       <Section title="Payments">
         {detail.payments.length === 0 ? (
@@ -302,7 +304,7 @@ function MonthlyGiftDetail({
         )}
         <p className="text-xs text-gray-500">
           Search a reference on the Donations page for a payment&apos;s full
-          history.
+          history, or to refund it.
         </p>
       </Section>
 

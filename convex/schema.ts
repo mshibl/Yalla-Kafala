@@ -297,6 +297,10 @@ export default defineSchema({
     paymobRefundTransactionId: v.optional(v.string()),
     // The PaymobError code when it failed or was uncertain.
     error: v.optional(v.string()),
+    // An uncertain refund's lookups (convex/finance/refunds.ts): reads of
+    // Paymob that didn't show it yet, and reads that failed.
+    readsWithoutRefund: v.optional(v.number()),
+    failedReads: v.optional(v.number()),
     createdAt: v.number(),
     settledAt: v.optional(v.number()),
   })

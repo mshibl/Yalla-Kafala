@@ -378,12 +378,16 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - The date, state, kind, method and mode filters and the email or reference
   search change the list without an error. "Export CSV" downloads a file with
   only the header row. Don't judge the totals: there are no donation rows.
+- A donation's detail holds the "Refund" form (amount typed twice, a reason,
+  and for a monthly payment "Stop the monthly gift too?") and, for a monthly
+  payment, "Stop monthly gift". With no donation rows neither can be reached.
 
 ### Monthly gift list (finance only)
 
 - **Route**: `/admin/monthly-gifts`
 - The same banner; the date, state and mode filters and the search work and
   the list says "No monthly gifts match". "Export CSV" downloads a header row.
+  A gift's detail holds "Stop monthly gift" (asks to confirm first).
 
 ### Donation alerts (finance only)
 
