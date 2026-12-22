@@ -19,6 +19,9 @@ import {
   Users,
   FileText,
   Mail,
+  HandCoins,
+  Repeat,
+  TriangleAlert,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -39,10 +42,17 @@ type MenuItem = {
 
 /**
  * The donation pages, shown only to finance users (convex/lib/finance.ts).
- * The server refuses everyone else whatever the menu shows. The pages
- * themselves arrive with the donations admin (YKPAY plan items 17 and 18).
+ * The server refuses everyone else whatever the menu shows (every function
+ * behind these pages calls `requireFinance`).
  */
 const financeMenuItems: MenuItem[] = [
+  { title: "Donations", path: "/admin/donations", icon: HandCoins },
+  { title: "Monthly gifts", path: "/admin/monthly-gifts", icon: Repeat },
+  {
+    title: "Donation alerts",
+    path: "/admin/donation-alerts",
+    icon: TriangleAlert,
+  },
   { title: "Email preview", path: "/admin/email-preview", icon: Mail },
 ];
 

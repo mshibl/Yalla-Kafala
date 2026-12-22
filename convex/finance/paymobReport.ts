@@ -23,8 +23,8 @@ import {
 // piastres. The report's column mapping (unchecked) is in
 // convex/lib/paymobReport.ts only. Reads only: nothing is written, and the
 // report itself is never stored or logged. Lists carry IDs, references and
-// amounts, never donor details. The admin screen that calls it comes with
-// the admin pages (plan item 17).
+// amounts, never donor details. No admin screen calls it yet: the donation
+// admin pages (plan item 17, YKPAY-21) left it out of their scope.
 
 /** The report text we accept, at most (Convex limits a call's arguments). */
 const MAX_REPORT_CHARS = 4_000_000;

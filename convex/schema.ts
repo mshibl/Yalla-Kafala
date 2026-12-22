@@ -344,6 +344,9 @@ export default defineSchema({
     emailedAt: v.optional(v.number()),
     resolvedAt: v.optional(v.number()),
     resolvedBy: v.optional(v.string()),
+    // What the finance user who marked it handled wrote (admin, plan
+    // item 17). Staff text: never shown outside the finance admin.
+    resolvedNote: v.optional(v.string()),
   })
     .index("by_state_created", ["state", "createdAt"])
     .index("by_donation", ["donationId"])
@@ -389,6 +392,8 @@ export default defineSchema({
     .index("by_dedupe", ["dedupeKey"])
     .index("by_state_next", ["state", "nextAttemptAt"])
     .index("by_state_lease", ["state", "leaseUntil"])
+    // The admin's failed-email list (plan item 17), newest first.
+    .index("by_state_created", ["state", "createdAt"])
     .index("by_donation", ["donationId"])
     .index("by_created", ["createdAt"]),
 

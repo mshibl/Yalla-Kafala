@@ -329,6 +329,32 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - Change a resource's name and save: the public Resources page follows. Don't
   replace the file.
 
+### Donation list (finance only)
+
+- **Route**: `/admin/donations`
+- The test admin has the finance role, so "Donations", "Monthly gifts",
+  "Donation alerts" and "Email preview" show in the menu (an account without
+  the role sees none of them, and the server refuses it anyway). The council
+  copy sets no `PAYMOB_MODE`, so a banner says donations are unavailable on
+  this backend, and the list says "No donations match".
+- The date, state, kind, method and mode filters and the email or reference
+  search change the list without an error. "Export CSV" downloads a file with
+  only the header row. Don't judge the totals: there are no donation rows.
+
+### Monthly gift list (finance only)
+
+- **Route**: `/admin/monthly-gifts`
+- The same banner; the date, state and mode filters and the search work and
+  the list says "No monthly gifts match". "Export CSV" downloads a header row.
+
+### Donation alerts (finance only)
+
+- **Route**: `/admin/donation-alerts`
+- "Open" and "Handled" switch the alert list ("No open alerts", "No handled
+  alerts"); the failed-email list says "No failed emails". With an alert,
+  "Mark handled" asks for a note, refuses an empty one, and moves the alert
+  to "Handled" with the note.
+
 ## Not covered by the sweep
 
 Known gaps of the council copy. Agents don't walk these, and the score doesn't
