@@ -15,6 +15,8 @@ import type * as carouselImages_mutations from "../carouselImages/mutations.js";
 import type * as carouselImages_queries from "../carouselImages/queries.js";
 import type * as crons from "../crons.js";
 import type * as donations_applyTransaction from "../donations/applyTransaction.js";
+import type * as donations_manage from "../donations/manage.js";
+import type * as donations_manageLinks from "../donations/manageLinks.js";
 import type * as donations_monthly from "../donations/monthly.js";
 import type * as donations_settings from "../donations/settings.js";
 import type * as donations_start from "../donations/start.js";
@@ -81,6 +83,8 @@ declare const fullApi: ApiFromModules<{
   "carouselImages/queries": typeof carouselImages_queries;
   crons: typeof crons;
   "donations/applyTransaction": typeof donations_applyTransaction;
+  "donations/manage": typeof donations_manage;
+  "donations/manageLinks": typeof donations_manageLinks;
   "donations/monthly": typeof donations_monthly;
   "donations/settings": typeof donations_settings;
   "donations/start": typeof donations_start;

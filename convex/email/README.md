@@ -64,16 +64,27 @@ the language the donor used on the form (`donations.language`).
   on the document and every table, `align` from the direction).
 - Every value in the HTML goes through `escapeHtml`; the donor's name is the
   only donor-typed text. A manage link is used only when it is http(s).
-- The monthly templates take `manageUrl`, the private link YKPAY-17 makes.
-  Without it they tell the donor to reply or write to info@yallakafala.org.
-  A `manage_link` row fails with `no_manage_link` until then.
+- The monthly templates (`monthly_started`, `renewal_receipt`,
+  `renewal_failed`, `manage_link`) carry the gift's private link
+  (`/api/donate/manage?token=…`, YKPAY-17). `claim` makes it when it builds
+  the mail (`convex/donations/manageLinks.ts`): the token is an HMAC of the
+  outbox row's ID under `DONATION_START_SECRET`, so every try sends the same
+  mail, and only its SHA-256 is stored (`donorManageTokens`; 45 days for a
+  receipt, 24 hours for a requested link). The link opens on
+  `DONOR_SITE_URL` (optional, https or a local http address; default
+  https://eg.yallakafala.org). A mail kept by `EMAIL_MODE=fake` has the
+  token replaced with `hidden`; `donations/manage:fakeLink` makes it again
+  for local testing. Without the secret the monthly mails tell the donor to
+  reply or write to info@yallakafala.org, and a `manage_link` row fails
+  with `no_manage_link`.
 - A mail about a test or fake payment says so (subject, banner and note).
 
 `renewal_failed` rows are queued by applyTransaction when a declined renewal
 makes a gift `payment_failed` (YKPAY-19, `enqueueRenewalFailedEmail`): one
 per failure period, keyed by the gift's last successful payment
-(`renewalFailedEmailKey`). `stopped` and `manage_link` rows: plan item 13
-(YKPAY-17, YKPAY-18).
+(`renewalFailedEmailKey`). `manage_link` rows are queued by "Email me a new
+link" on the donor page (`donations/manage:requestLink`, YKPAY-17), one per
+monthly gift of the address. `stopped` rows: plan item 13 (YKPAY-18).
 
 **Preview:** `/admin/email-preview` (finance only, `email/preview:templates`)
 shows every template in both languages with made-up data, at phone and

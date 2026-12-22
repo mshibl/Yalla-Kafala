@@ -73,8 +73,12 @@ const REGION_ONLY_PATHS: Record<string, Region> = {
  * older manifest still names them. Keep in step with NOT_IN_SITEMAP in
  * scripts/generate-locale-route-manifest.mjs.
  * - donate/thank-you: the donation result page (YKPAY plan item 11).
+ * - donate/manage: the donor's private page for a monthly gift (YKPAY-17).
  */
-const NOT_IN_SITEMAP: ReadonlySet<string> = new Set(["donate/thank-you"]);
+const NOT_IN_SITEMAP: ReadonlySet<string> = new Set([
+  "donate/thank-you",
+  "donate/manage",
+]);
 
 /**
  * Origin + region for the host serving this sitemap: eg./us.yallakafala.org list their own

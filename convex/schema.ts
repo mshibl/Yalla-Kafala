@@ -233,6 +233,24 @@ export default defineSchema({
     .index("by_first_donation", ["firstDonationId"])
     .index("by_created", ["createdAt"]),
 
+  // The donor page's private links and sessions (plan item 13, YKPAY-17,
+  // R6, convex/lib/manageLink.ts). Only a token's SHA-256 is stored, never
+  // the token. A `link` is made when its mail is built (one per outbox row);
+  // a `session` when a link is opened (the HTTP-only cookie). Each reads
+  // exactly one gift. Expired rows are deleted daily.
+  donorManageTokens: defineTable({
+    kind: v.union(v.literal("link"), v.literal("session")),
+    tokenHash: v.string(),
+    monthlyGiftId: v.id("monthlyGifts"),
+    // The mail that carries a link.
+    outboxId: v.optional(v.id("emailOutbox")),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_outbox", ["outboxId"])
+    .index("by_expires", ["expiresAt"]),
+
   // One verified Paymob callback: a hint to read back, never applied as it
   // came (R1). Only IDs and the trigger are kept, never the body (R6).
   paymobEvents: defineTable({

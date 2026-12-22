@@ -160,6 +160,31 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
   (PostHog) and one `Donate` event (Meta pixel), with amount and kind only,
   the first time a received donation shows; a reload sends none.
 
+### Donor page (monthly gift)
+
+- **Route**: `/donate/manage` (reached from the private link in a monthly
+  gift email, `/api/donate/manage?token=…`, which swaps the link for an
+  HTTP-only cookie and redirects here with a clean address, in the gift's
+  language). Locally, with `EMAIL_MODE=fake` the kept mail hides the link;
+  `npx convex run donations/manage:fakeLink '{"outboxId":"…"}'` gives it.
+- With a link that opened: "Your monthly gift" with its state (Starting,
+  Active, Last payment didn't go through, Stopping, Stopped), the amount a
+  month, the next payment date (a date, no time), the card's last four
+  digits, the start date, up to six last payments (date, amount, status),
+  the donor's name, email and mobile number (masked in bug reports), and how
+  to stop or change it (write to us, until the stop and change buttons
+  arrive). A test gift says so. Opening the link or the page changes
+  nothing; the page closes after two hours.
+- An expired, wrong or malformed link: "This link has expired or isn't
+  valid" with "Email me a new link". With no link at all: "Open your
+  monthly gift" with the same form. The form answers the same for any valid
+  address ("If this address has a monthly gift, we've emailed a new
+  link…", the link lasts 24 hours), says "Enter a valid email address" for
+  a wrong one, and "Too many requests" past 3 requests per email or 10 per
+  connection in an hour.
+- One gift's page never shows another gift. Not indexed and not in the
+  sitemap; no analytics event.
+
 ### Donate now dialog
 
 - **Route**: `/`

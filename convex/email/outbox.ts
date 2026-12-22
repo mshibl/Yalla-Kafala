@@ -23,6 +23,9 @@ import {
   staffAlertEmail,
 } from "./content";
 import { addressAllowed, cleanAddress, emailSettings } from "./settings";
+import { hasManageLink } from "./templates";
+import { ensureManageLink } from "../donations/manageLinks";
+import { hideToken } from "../lib/manageLink";
 
 // The email outbox (YKPAY plan item 16, R6, R7). See convex/email/README.md.
 //
@@ -204,7 +207,9 @@ async function buildMail(
   ctx: MutationCtx,
   row: Doc<"emailOutbox">,
   staffAddress: string | undefined,
-): Promise<{ address: string; message: EmailMessage } | { code: string }> {
+): Promise<
+  { address: string; message: EmailMessage; token?: string } | { code: string }
+> {
   if (row.to === "staff") {
     if (!row.staffAlertId) return { code: "no_alert" };
     const alert = await ctx.db.get(row.staffAlertId);
@@ -233,12 +238,24 @@ async function buildMail(
   if (!donation) return { code: "no_donation" };
   const address = cleanAddress(donation.donorEmail);
   if (!address) return { code: "bad_address" };
-  // The manage link mail is nothing without its private link, which the
-  // donor page (plan item 13) makes and passes when it queues one.
-  if (row.kind === "manage_link") return { code: "no_manage_link" };
+  // A monthly mail carries the gift's private link (YKPAY-17), made now
+  // from the row's ID so every try sends the same mail. Without the shared
+  // secret the mail says to write to us; a manage link mail can't go.
+  const link =
+    hasManageLink(row.kind) && donation.monthlyGiftId
+      ? await ensureManageLink(ctx, {
+          outboxId: row._id,
+          monthlyGiftId: donation.monthlyGiftId,
+          requested: row.kind === "manage_link",
+          now: Date.now(),
+        })
+      : null;
+  if (row.kind === "manage_link" && !link) return { code: "no_manage_link" };
   return {
     address,
+    token: link?.token,
     message: donorEmail({
+      manageUrl: link?.url,
       kind: row.kind,
       language: row.language,
       reference: donation.reference,
@@ -302,13 +319,18 @@ export const claim = internalMutation({
     }
 
     if (settings.mode === "fake") {
+      // A private link is never stored in plain text, even in a kept mail:
+      // `donations/manage:fakeLink` makes it again for local testing.
+      const kept = mail.token
+        ? hideToken(mail.message, mail.token)
+        : mail.message;
       await ctx.db.patch(outboxId, {
         state: "kept",
         leaseUntil: undefined,
         nextAttemptAt: undefined,
-        keptSubject: mail.message.subject,
-        keptText: mail.message.text,
-        keptHtml: mail.message.html,
+        keptSubject: kept.subject,
+        keptText: kept.text,
+        keptHtml: kept.html,
         updatedAt: now,
       });
       return null;

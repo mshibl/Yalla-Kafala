@@ -53,4 +53,13 @@ crons.interval(
   {},
 );
 
+// The donor page (YKPAY-17, convex/donations/manage.ts): delete expired
+// private links and sessions. 02:15 UTC is 04:15 or 05:15 in Cairo.
+crons.daily(
+  "delete expired donor links",
+  { hourUTC: 2, minuteUTC: 15 },
+  internal.donations.manage.deleteExpired,
+  {},
+);
+
 export default crons;

@@ -14,9 +14,9 @@
  * - Every value put into the HTML goes through `escapeHtml`; the donor's
  *   name is the only donor-typed text, and the manage link is only used
  *   when it is an http(s) address.
- * - The monthly templates have a place for the private link that YKPAY-17
- *   makes (`manageUrl`); until it is passed they tell the donor how to
- *   reach us instead.
+ * - The monthly templates have a place for the private link that
+ *   convex/email/outbox.ts makes when it builds the mail (`manageUrl`,
+ *   YKPAY-17); without one they tell the donor how to reach us instead.
  */
 import { formatPounds } from "../lib/money";
 
@@ -560,6 +560,11 @@ ${para(words.thanks)}
 </table>
 </body>
 </html>`;
+}
+
+/** Whether this kind of mail has a place for the private manage link. */
+export function hasManageLink(kind: DonorEmailKind): boolean {
+  return TEMPLATES[kind].en.manage !== undefined;
 }
 
 /** The mail to a donor: subject, plain text and HTML, in their language. */
