@@ -1,5 +1,21 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import {
+  currencyValidator,
+  donationKindValidator,
+  donationMethodValidator,
+  donationStateValidator,
+  languageValidator,
+  monthlyGiftStateValidator,
+  monthlyGiftStopReasonValidator,
+  paymobEventStatusValidator,
+  paymobModeValidator,
+  piastresValidator,
+  refundSourceValidator,
+  refundStateValidator,
+  staffAlertKindValidator,
+  staffAlertStateValidator,
+} from "./donations/validators";
 
 export const storyCategory = v.union(v.literal("blog"), v.literal("article"));
 
@@ -84,4 +100,192 @@ export default defineSchema({
     lastName: v.optional(v.string()),
     email: v.string(),
   }).index("by_email", ["email"]),
+
+  // ---- Donations through Paymob (YKPAY plan item 5) ----
+  // Every amount is whole piastres (`piastresValidator`, a bigint): pounds
+  // exist only on screen (R9). Every donation and monthly gift stores its
+  // Paymob mode (R7). State changes are decided by the pure rules in
+  // convex/lib/donationRules.ts and convex/lib/monthlyGiftRules.ts; only
+  // `applyTransaction` marks money received or returned (R2). Donor names,
+  // emails and phones are never logged (R6).
+
+  // One row per payment attempt: a new row and reference for each try (U7).
+  donations: defineTable({
+    // Random hex (convex/lib/reference.ts), sent to Paymob as our reference.
+    reference: v.string(),
+    amountPiastres: piastresValidator,
+    currency: currencyValidator,
+    kind: donationKindValidator,
+    // Card or wallet, once known (one-time checkout offers both).
+    method: v.optional(donationMethodValidator),
+    donorName: v.string(),
+    // Stored lowercased and trimmed, for the by_email index.
+    donorEmail: v.string(),
+    donorPhone: v.string(),
+    language: languageValidator,
+    consentAt: v.number(),
+    mode: paymobModeValidator,
+    state: donationStateValidator,
+    // Paymob's order ID from the intention (lookup when a callback is lost,
+    // U11) and the transaction that settled this attempt.
+    paymobOrderId: v.optional(v.string()),
+    paymobTransactionId: v.optional(v.string()),
+    refundedPiastres: piastresValidator,
+    monthlyGiftId: v.optional(v.id("monthlyGifts")),
+    // When the checkout stops being usable (plan item 9).
+    expiresAt: v.optional(v.number()),
+    paidAt: v.optional(v.number()),
+    failedAt: v.optional(v.number()),
+    expiredAt: v.optional(v.number()),
+    refundedAt: v.optional(v.number()),
+    voidedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_reference", ["reference"])
+    .index("by_paymob_transaction", ["paymobTransactionId"])
+    .index("by_paymob_order", ["paymobOrderId"])
+    .index("by_state_created", ["state", "createdAt"])
+    .index("by_email_created", ["donorEmail", "createdAt"])
+    .index("by_monthly_gift_created", ["monthlyGiftId", "createdAt"])
+    .index("by_created", ["createdAt"]),
+
+  // A monthly gift by card: one shared Paymob plan, one subscription each.
+  monthlyGifts: defineTable({
+    amountPiastres: piastresValidator,
+    currency: currencyValidator,
+    donorName: v.string(),
+    donorEmail: v.string(),
+    donorPhone: v.string(),
+    language: languageValidator,
+    mode: paymobModeValidator,
+    state: monthlyGiftStateValidator,
+    paymobSubscriptionId: v.optional(v.string()),
+    paymobPlanId: v.optional(v.id("paymobPlans")),
+    // The donation for the first payment.
+    firstDonationId: v.optional(v.id("donations")),
+    // The gift this one replaces (changed amount or card, plan item 13);
+    // the old one is stopped once this one is paid.
+    replacesGiftId: v.optional(v.id("monthlyGifts")),
+    nextChargeAt: v.optional(v.number()),
+    cardLastFour: v.optional(v.string()),
+    lastPaidAt: v.optional(v.number()),
+    lastFailedAt: v.optional(v.number()),
+    stopRequestedAt: v.optional(v.number()),
+    stopReason: v.optional(monthlyGiftStopReasonValidator),
+    endedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_paymob_subscription", ["paymobSubscriptionId"])
+    .index("by_state_created", ["state", "createdAt"])
+    .index("by_state_next_charge", ["state", "nextChargeAt"])
+    .index("by_email_created", ["donorEmail", "createdAt"])
+    .index("by_first_donation", ["firstDonationId"])
+    .index("by_created", ["createdAt"]),
+
+  // One verified Paymob callback: a hint to read back, never applied as it
+  // came (R1). Only IDs and the trigger are kept, never the body (R6).
+  paymobEvents: defineTable({
+    kind: v.union(v.literal("transaction"), v.literal("subscription")),
+    mode: paymobModeValidator,
+    transactionId: v.optional(v.string()),
+    orderId: v.optional(v.string()),
+    subscriptionId: v.optional(v.string()),
+    // Our reference as Paymob echoed it (`merchant_order_id`).
+    reference: v.optional(v.string()),
+    trigger: v.optional(v.string()),
+    // Drops a repeat of the same callback.
+    dedupeKey: v.string(),
+    status: paymobEventStatusValidator,
+    // What processing did, or the refusal / error code. Never body text.
+    detail: v.optional(v.string()),
+    attempts: v.number(),
+    receivedAt: v.number(),
+    processedAt: v.optional(v.number()),
+  })
+    .index("by_dedupe", ["dedupeKey"])
+    .index("by_transaction", ["transactionId"])
+    .index("by_order", ["orderId"])
+    .index("by_subscription", ["subscriptionId"])
+    .index("by_reference", ["reference"])
+    .index("by_status_received", ["status", "receivedAt"])
+    .index("by_received", ["receivedAt"]),
+
+  // A refund, from our admin or found from Paymob's dashboard. Claimed
+  // before the POST; an uncertain one is looked up, never re-sent (R4).
+  refunds: defineTable({
+    donationId: v.id("donations"),
+    mode: paymobModeValidator,
+    amountPiastres: piastresValidator,
+    reason: v.optional(v.string()),
+    source: refundSourceValidator,
+    state: refundStateValidator,
+    // Clerk user ID of the finance user who asked, for admin refunds.
+    requestedBy: v.optional(v.string()),
+    paymobRefundTransactionId: v.optional(v.string()),
+    // The PaymobError code when it failed or was uncertain.
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+    settledAt: v.optional(v.number()),
+  })
+    .index("by_donation", ["donationId"])
+    .index("by_paymob_transaction", ["paymobRefundTransactionId"])
+    .index("by_state_created", ["state", "createdAt"]),
+
+  // Who did what to a donation, gift or refund: state changes, admin views
+  // and exports. Never donor details or callback bodies.
+  donationAudit: defineTable({
+    donationId: v.optional(v.id("donations")),
+    monthlyGiftId: v.optional(v.id("monthlyGifts")),
+    refundId: v.optional(v.id("refunds")),
+    action: v.string(),
+    fromState: v.optional(v.string()),
+    toState: v.optional(v.string()),
+    // "system", "donor", or a finance user's Clerk ID.
+    actor: v.string(),
+    detail: v.optional(v.string()),
+    time: v.number(),
+  })
+    .index("by_donation_time", ["donationId", "time"])
+    .index("by_monthly_gift_time", ["monthlyGiftId", "time"])
+    .index("by_refund_time", ["refundId", "time"])
+    .index("by_time", ["time"]),
+
+  // The shared 30-day Paymob plan, one per mode (plan item 12). The mode is
+  // part of the plan's name; we act only on plans we created (R7).
+  paymobPlans: defineTable({
+    mode: paymobModeValidator,
+    paymobPlanId: v.string(),
+    name: v.string(),
+    intervalDays: v.number(),
+    integrationId: v.number(),
+    useTransactionAmount: v.boolean(),
+    createdAt: v.number(),
+  })
+    .index("by_mode", ["mode"])
+    .index("by_paymob_plan", ["paymobPlanId"]),
+
+  // Something staff must look at (R3, R5): saved here, emailed by plan
+  // item 16, listed on the admin (item 17).
+  staffAlerts: defineTable({
+    kind: staffAlertKindValidator,
+    mode: paymobModeValidator,
+    state: staffAlertStateValidator,
+    donationId: v.optional(v.id("donations")),
+    monthlyGiftId: v.optional(v.id("monthlyGifts")),
+    refundId: v.optional(v.id("refunds")),
+    paymobTransactionId: v.optional(v.string()),
+    paymobSubscriptionId: v.optional(v.string()),
+    // A short code or note. Never donor details or callback bodies.
+    detail: v.optional(v.string()),
+    createdAt: v.number(),
+    emailedAt: v.optional(v.number()),
+    resolvedAt: v.optional(v.number()),
+    resolvedBy: v.optional(v.string()),
+  })
+    .index("by_state_created", ["state", "createdAt"])
+    .index("by_donation", ["donationId"])
+    .index("by_monthly_gift", ["monthlyGiftId"])
+    .index("by_created", ["createdAt"]),
 });

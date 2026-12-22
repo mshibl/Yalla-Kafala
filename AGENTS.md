@@ -15,3 +15,5 @@ Three tools drive a browser against a throwaway local copy of the site: `pnpm de
 ## Donations: settings and the finance role
 
 Donation settings (`PAYMOB_MODE`, keys, `DONATIONS_OPEN`) live in `convex/donations/settings.ts`; every donation admin function calls `requireFinance` (`convex/lib/finance.ts`). Granting the role and the settings table: `docs/finance-role.md`.
+
+Donation tables are in `convex/schema.ts`. Amounts are whole piastres stored as `bigint` (`v.int64()`, helpers in `convex/lib/money.ts`); pounds only on screen. Every state change goes through the pure rules in `convex/lib/donationRules.ts` and `convex/lib/monthlyGiftRules.ts`.
