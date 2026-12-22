@@ -30,6 +30,7 @@ import type * as paymob_authToken from "../paymob/authToken.js";
 import type * as paymob_client from "../paymob/client.js";
 import type * as paymob_config from "../paymob/config.js";
 import type * as paymob_errors from "../paymob/errors.js";
+import type * as paymob_plans from "../paymob/plans.js";
 import type * as paymob_real from "../paymob/real.js";
 import type * as paymob_signature from "../paymob/signature.js";
 import type * as resources_mutations from "../resources/mutations.js";
@@ -66,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   "paymob/client": typeof paymob_client;
   "paymob/config": typeof paymob_config;
   "paymob/errors": typeof paymob_errors;
+  "paymob/plans": typeof paymob_plans;
   "paymob/real": typeof paymob_real;
   "paymob/signature": typeof paymob_signature;
   "resources/mutations": typeof resources_mutations;

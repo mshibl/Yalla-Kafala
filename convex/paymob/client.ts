@@ -17,7 +17,12 @@ import { realPaymobClient } from "./real";
 // key, a token, a callback body or a donor detail.
 //
 // Ported from Vergelo's convex/paymob/client.ts without business plans and
-// prices. Subscriptions and refunds come with YKPAY-7, the fake with YKPAY-8.
+// prices, and with one shared 30-day plan per mode instead of one per price
+// (YKPAY-7). The fake comes with YKPAY-8.
+//
+// What is sent at most once, never retried (R4): the intentions that start
+// a payment or a subscription, the refund, the cancel and the plan's
+// creation. On TEMPORARY each is read back, never resent.
 
 /** The context the client needs: it caches the auth token. */
 export type PaymobCtx = Pick<ActionCtx, "runQuery" | "runMutation">;
@@ -32,6 +37,12 @@ export type RealPaymobConfig = {
   cardIntegrationId: number;
   /** Mobile wallet. */
   walletIntegrationId: number;
+  /**
+   * MOTO, which renews monthly gifts on the shared plan. Missing until the
+   * integration exists: every plan and subscription call then throws
+   * PaymobUnavailableError.
+   */
+  motoIntegrationId: number | undefined;
 };
 
 /** Where Paymob sends callbacks: the Convex site URL, no trailing slash. */
@@ -71,6 +82,7 @@ export function realPaymobConfig(
     apiKey: paymob.apiKey,
     cardIntegrationId: paymob.integrationIds.card,
     walletIntegrationId: paymob.integrationIds.wallet,
+    motoIntegrationId: paymob.integrationIds.moto,
   };
 }
 
@@ -127,6 +139,85 @@ export type PaymobTransaction = {
   sourceType?: string;
 };
 
+/** Our shared monthly plan for this mode (a `paymobPlans` row). */
+export type PaymobPlan = {
+  paymobPlanId: string;
+  /** paymobPlanName(mode): the mode is part of it (R7). */
+  name: string;
+  /** This mode's MOTO integration. */
+  integrationId: number;
+  intervalDays: number;
+  useTransactionAmount: boolean;
+};
+
+/** A monthly gift's first payment: card only, on the shared plan. */
+export type StartSubscriptionInput = Omit<StartPaymentInput, "methods">;
+
+export type StartSubscriptionResult = StartPaymentResult & {
+  /** The plan the subscription will be on. */
+  paymobPlanId: string;
+};
+
+export type PaymobSubscriptionState = "active" | "suspended" | "canceled";
+
+/** A subscription that passed the ownership check (R7). */
+export type PaymobSubscription = {
+  id: string;
+  state: PaymobSubscriptionState;
+  /** Our plan's ID: a subscription on any other plan is refused. */
+  paymobPlanId: string;
+  /** This mode's MOTO or card integration: any other is refused. */
+  integrationId: number;
+  /** Paymob's amount, when it gives one (U2: renewals repeat the first payment). */
+  amount?: Piastres;
+  /** The first payment's transaction ID (U3, unchecked). */
+  initialTransactionId?: string;
+  /** Dates as Paymob gives them; their time zone is unknown (U13). */
+  startsAt?: string;
+  nextBilling?: string;
+  endsAt?: string;
+};
+
+export type ListPlanSubscriptionsResult = {
+  /** Our plan's subscriptions; any of another mode or plan is left out. */
+  subscriptions: PaymobSubscription[];
+  /** False when more pages remained after PAYMOB_LIST_MAX_PAGES. */
+  complete: boolean;
+};
+
+/**
+ * - `canceled`: Paymob confirms it, now or before this call (R5).
+ * - `uncertain`: the cancel timed out and the read-back didn't show it
+ *   cancelled. Call cancel again later: it reads the state first and only
+ *   sends the cancel if the subscription is still not cancelled.
+ */
+export type CancelResult = { outcome: "canceled" } | { outcome: "uncertain" };
+
+export type RefundInput = {
+  /** The paid transaction to refund. */
+  transactionId: string;
+  amount: Piastres;
+};
+
+/**
+ * - `refunded`: Paymob took it (`pending` while it settles); the
+ *   transaction callback and read-back confirm it (R1, R2).
+ * - `declined`: Paymob answered and refused it; nothing moved.
+ * - `uncertain`: the answer was lost (a timeout, or a 2xx we can't read).
+ *   Never resent by the client (R4). Read the transaction's refunded amount
+ *   next and compare it with `refundedBefore`: `refundedNow` is a first
+ *   read-back, null when even that failed. Paymob may not show the refund
+ *   at once, so a refunded amount that hasn't grown proves nothing yet.
+ */
+export type RefundResult =
+  | { outcome: "refunded"; refundTransactionId: string; pending: boolean }
+  | { outcome: "declined"; refundTransactionId?: string }
+  | {
+      outcome: "uncertain";
+      refundedBefore: Piastres;
+      refundedNow: Piastres | null;
+    };
+
 export interface PaymobClient {
   /**
    * Starts a one-time payment: an intention offering the given methods, our
@@ -144,4 +235,61 @@ export interface PaymobClient {
 
   /** The last transaction for Paymob's order ID, or null (U11's fallback). */
   lookUpByOrderId(paymobOrderId: string): Promise<PaymobTransaction | null>;
+
+  // ---- Monthly gifts (plan item 12) and refunds (item 18) ----
+  //
+  // Every plan and subscription call needs the MOTO integration and throws
+  // PaymobUnavailableError without it. A subscription that doesn't carry
+  // this mode's integration ID, or isn't on a plan we saved, throws
+  // NOT_OURS and is never acted on (R7).
+
+  /**
+   * Our shared plan for this mode: the saved row, else a plan on Paymob
+   * with our name, the MOTO integration, 30 days and
+   * `use_transaction_amount`, else a new one. Creating is sent once; after
+   * a timeout the list is read again before giving up, never resent.
+   */
+  ensurePlan(): Promise<PaymobPlan>;
+
+  /**
+   * A monthly gift's first payment: an intention with
+   * `subscription_plan_id` and the card integration only. Sent once and
+   * never retried (R4), like startPayment.
+   */
+  startSubscription(
+    input: StartSubscriptionInput,
+  ): Promise<StartSubscriptionResult>;
+
+  /** One subscription, ownership checked. Read, so retried on TEMPORARY. */
+  getSubscription(id: string): Promise<PaymobSubscription>;
+
+  /**
+   * The subscription whose first payment is this transaction, or null
+   * (plan item 12's link after 10 minutes). Throws NOT_OURS when it exists
+   * but isn't ours.
+   */
+  findSubscriptionByTransaction(
+    transactionId: string,
+  ): Promise<PaymobSubscription | null>;
+
+  /** Every subscription on one of our plans, page by page. */
+  listPlanSubscriptions(
+    paymobPlanId: string,
+  ): Promise<ListPlanSubscriptionsResult>;
+
+  /** Every transaction of one of our subscriptions, newest first. */
+  listSubscriptionTransactions(id: string): Promise<PaymobTransaction[]>;
+
+  /**
+   * Cancels for good. Reads the state first, so an already cancelled
+   * subscription is never sent again; the cancel itself is sent once.
+   */
+  cancel(id: string): Promise<CancelResult>;
+
+  /**
+   * Refunds part or all of a paid transaction of this mode. Checks the
+   * transaction first (ours, paid, enough left), then sends once and never
+   * again (R4).
+   */
+  refund(input: RefundInput): Promise<RefundResult>;
 }

@@ -34,6 +34,37 @@ export const PAYMOB_AUTH_TOKEN_TTL_MS = 50 * 60 * 1000;
 /** Paymob's item names hold 50 characters (Vergelo's note, unchecked). */
 export const ITEM_NAME_MAX = 50;
 
+/**
+ * The most pages one list call reads (plans, subscriptions, a
+ * subscription's transactions). We ask for pages by number ourselves and
+ * never follow Paymob's `next` link, so the token only goes to
+ * PAYMOB_API_BASE_URL.
+ */
+export const PAYMOB_LIST_MAX_PAGES = 100;
+
+// ---- The shared monthly plan (plan item 12, R7) ----
+//
+// One plan per mode: 30 days, `use_transaction_amount: true`, so the first
+// payment is month one and renewals repeat its amount (U2, unchecked), on
+// the MOTO integration. Shapes are from Paymob's Subscription Module API
+// collection (github.com/PaymobAccept/API-Postman-Collections, read 22 Dec
+// 2026); never yet run against Paymob.
+
+/** Days between renewals. */
+export const PAYMOB_PLAN_INTERVAL_DAYS = 30;
+
+/** Days Paymob retries a failed renewal (U6: how it behaves is unchecked). */
+export const PAYMOB_PLAN_RETRIAL_DAYS = 3;
+
+/**
+ * Our plan's name. The mode is part of it (R7): with the API key shared by
+ * test and live, the name and the MOTO integration ID together tell our
+ * plan for this mode from every other plan on the account.
+ */
+export function paymobPlanName(mode: "test" | "live"): string {
+  return `Yalla Kafala monthly gift (${mode})`;
+}
+
 /** The Convex site paths of the callback routes (plan item 8, YKPAY-10). */
 export const PAYMOB_TRANSACTION_CALLBACK_PATH = "/paymob/transaction";
 export const PAYMOB_SUBSCRIPTION_CALLBACK_PATH = "/paymob/subscription";

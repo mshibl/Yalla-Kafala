@@ -18,6 +18,11 @@ export const PAYMOB_ERROR_CODES = [
   "BAD_RESPONSE",
   // An ID or reference that isn't the expected shape never goes to Paymob.
   "BAD_ID",
+  // A plan, subscription or transaction that doesn't carry this mode's
+  // integration ID, or a plan or subscription we didn't create: never acted
+  // on (R7). The API key is shared by test and live, so Paymob can't refuse
+  // it for us.
+  "NOT_OURS",
 ] as const;
 
 export type PaymobErrorCode = (typeof PAYMOB_ERROR_CODES)[number];
