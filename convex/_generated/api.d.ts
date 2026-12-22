@@ -17,6 +17,7 @@ import type * as crons from "../crons.js";
 import type * as donations_applyTransaction from "../donations/applyTransaction.js";
 import type * as donations_settings from "../donations/settings.js";
 import type * as donations_start from "../donations/start.js";
+import type * as donations_status from "../donations/status.js";
 import type * as emailSubscribers_mutations from "../emailSubscribers/mutations.js";
 import type * as emailSubscribers_queries from "../emailSubscribers/queries.js";
 import type * as facebookPosts_mutations from "../facebookPosts/mutations.js";
@@ -67,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   "donations/applyTransaction": typeof donations_applyTransaction;
   "donations/settings": typeof donations_settings;
   "donations/start": typeof donations_start;
+  "donations/status": typeof donations_status;
   "emailSubscribers/mutations": typeof emailSubscribers_mutations;
   "emailSubscribers/queries": typeof emailSubscribers_queries;
   "facebookPosts/mutations": typeof facebookPosts_mutations;

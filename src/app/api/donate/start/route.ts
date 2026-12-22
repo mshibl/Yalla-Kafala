@@ -79,7 +79,12 @@ export async function POST(request: Request) {
         secret,
         form: checked.form,
         clientIp: clientIp(request),
-        redirectionUrl: new URL("/api/donate/return", request.url).toString(),
+        // The language is in the path, not the query, so it survives
+        // whatever Paymob adds to the query string.
+        redirectionUrl: new URL(
+          `/api/donate/return/${checked.form.language}`,
+          request.url,
+        ).toString(),
       },
       token ? { token } : {},
     );

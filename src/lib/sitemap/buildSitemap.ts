@@ -69,6 +69,14 @@ const REGION_ONLY_PATHS: Record<string, Region> = {
 };
 
 /**
+ * Pages never listed for search engines (they are also `noindex`), in case an
+ * older manifest still names them. Keep in step with NOT_IN_SITEMAP in
+ * scripts/generate-locale-route-manifest.mjs.
+ * - donate/thank-you: the donation result page (YKPAY plan item 11).
+ */
+const NOT_IN_SITEMAP: ReadonlySet<string> = new Set(["donate/thank-you"]);
+
+/**
  * Origin + region for the host serving this sitemap: eg./us.yallakafala.org list their own
  * URLs; any other host (apex, previews) falls back to `NEXT_PUBLIC_URL` and the default region.
  */
@@ -111,7 +119,8 @@ export async function buildSitemap(
   host: string | null = null,
 ): Promise<MetadataRoute.Sitemap> {
   const { origin, region } = resolveSitemapSite(host);
-  const staticPaths = LOCALE_STATIC_PATHS.filter((path) => {
+  const staticPaths = LOCALE_STATIC_PATHS.filter((path: string) => {
+    if (NOT_IN_SITEMAP.has(path)) return false;
     const only = REGION_ONLY_PATHS[path];
     return !only || !region || only === region;
   });

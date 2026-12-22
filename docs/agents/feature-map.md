@@ -127,6 +127,21 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
   scrolls to its section); the online donate button opens the donation page of another site (the
   link is checked, not followed); the link to the resources page works.
 
+### Donation result
+
+- **Route**: `/donate/thank-you` (reached from Paymob's checkout through
+  `/api/donate/return`, which keeps the donation's reference in an HTTP-only
+  cookie and redirects here with a clean address)
+- Shows what our backend says, never what is in the address: "Thank you"
+  with the amount once the payment is received; "Confirming your payment"
+  while it isn't yet, then "still being confirmed" with a receipt to follow;
+  "wasn't completed" with a "Try again" link to the donate form; and, with
+  no donation cookie, "We couldn't find a recent donation". Adding
+  `?success=true` or anything else to the address changes nothing.
+- Not indexed and not in the sitemap. One `donation_completed` event
+  (PostHog) and one `Donate` event (Meta pixel), with amount and kind only,
+  the first time a received donation shows; a reload sends none.
+
 ### Donate now dialog
 
 - **Route**: `/`
