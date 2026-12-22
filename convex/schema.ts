@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
+  checkoutClosedReasonValidator,
+  checkoutStateValidator,
   currencyValidator,
   donationKindValidator,
   donationMethodValidator,
@@ -144,6 +146,21 @@ export default defineSchema({
     monthlyGiftId: v.optional(v.id("monthlyGifts")),
     // When the checkout stops being usable (plan item 9).
     expiresAt: v.optional(v.number()),
+    // The start endpoint (plan item 7, convex/donations/start.ts). The
+    // form's one-time key: a repeat with it gets this row's checkout back.
+    idempotencyKey: v.optional(v.string()),
+    // `creating` before the Paymob call, `ready` with a checkout, `closed`
+    // when creating it timed out or failed: closed rows are never handed out
+    // again but are still looked up (a timed-out intention may exist).
+    checkoutState: v.optional(checkoutStateValidator),
+    checkoutClosedReason: v.optional(checkoutClosedReasonValidator),
+    // Paymob's hosted checkout. Holds the intention's client secret: never
+    // logged and never returned by an admin query.
+    checkoutUrl: v.optional(v.string()),
+    paymobIntentionId: v.optional(v.string()),
+    // A finance user's Clerk ID when they started it while donations were
+    // closed (R8).
+    startedBy: v.optional(v.string()),
     paidAt: v.optional(v.number()),
     failedAt: v.optional(v.number()),
     expiredAt: v.optional(v.number()),
@@ -158,7 +175,17 @@ export default defineSchema({
     .index("by_state_created", ["state", "createdAt"])
     .index("by_email_created", ["donorEmail", "createdAt"])
     .index("by_monthly_gift_created", ["monthlyGiftId", "createdAt"])
+    .index("by_idempotency_key", ["idempotencyKey", "createdAt"])
     .index("by_created", ["createdAt"]),
+
+  // Attempt counters for the start endpoint (plan item 7): one per IP and
+  // one per email, in fixed windows. `key` is "ip:" or "email:" and a
+  // SHA-256 of the value, so no address or email is stored here.
+  donationStartLimits: defineTable({
+    key: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+  }).index("by_key", ["key"]),
 
   // A monthly gift by card: one shared Paymob plan, one subscription each.
   monthlyGifts: defineTable({

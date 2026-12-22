@@ -17,6 +17,7 @@ import type {
   MonthlyGiftState,
   MonthlyGiftStopReason,
 } from "../lib/monthlyGiftRules";
+import type { CheckoutState } from "../lib/donationStart";
 import type { PaymobMode } from "./settings";
 
 /** Whole piastres. Every amount field uses this. */
@@ -47,6 +48,24 @@ export const donationKindValidator = v.union(
   v.literal("one_time"),
   v.literal("monthly_first"),
   v.literal("monthly_renewal"),
+);
+
+/** The hosted checkout of a donation row (start endpoint, plan item 7). */
+export const checkoutStateValidator = v.union(
+  v.literal("creating"),
+  v.literal("ready"),
+  v.literal("closed"),
+);
+
+/**
+ * Why a checkout was closed: `timed_out` (Paymob's answer is unknown, so an
+ * intention may exist: look it up, never resend, R4), `refused` (Paymob
+ * answered with a refusal), `failed` (anything else).
+ */
+export const checkoutClosedReasonValidator = v.union(
+  v.literal("timed_out"),
+  v.literal("refused"),
+  v.literal("failed"),
 );
 
 export const donationMethodValidator = v.union(
@@ -146,4 +165,5 @@ export type ValidatorsMatchRules = [
     Same<Infer<typeof monthlyGiftStopReasonValidator>, MonthlyGiftStopReason>
   >,
   Assert<Same<Infer<typeof paymobModeValidator>, PaymobMode>>,
+  Assert<Same<Infer<typeof checkoutStateValidator>, CheckoutState>>,
 ];

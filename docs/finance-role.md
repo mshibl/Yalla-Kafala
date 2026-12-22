@@ -47,6 +47,11 @@ environment (`npx convex env set NAME value`):
 | `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration                                  |
 | `PAYMOB_MOTO_INTEGRATION_ID`   | MOTO integration for monthly gifts (optional for now)      |
 | `DONATIONS_OPEN`               | `true` or `1` opens new gifts; missing or anything else keeps them closed |
+| `DONATION_START_SECRET`        | Shared secret (32+ characters) that lets `POST /api/donate/start` call `donations/start:startDonation`. Set the same value on the Next site; missing on either side means donations are unavailable |
+
+While donations are closed, only a signed-in finance user can start one: the
+form sends their Convex token to `/api/donate/start`, and the action checks
+the role (`convex/donations/start.ts`).
 
 The live deployment (listed in `LIVE_CONVEX_DEPLOYMENTS`, or any deployment
 with `DONATIONS_LIVE_DEPLOYMENT=1`) refuses `fake` and `test`. Closing

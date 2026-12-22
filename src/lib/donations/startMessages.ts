@@ -1,0 +1,49 @@
+/**
+ * What the donor reads for each refusal of `POST /api/donate/start`
+ * (YKPAY plan item 7, R10): one message per code, in English and Arabic.
+ * The codes and their rules are in `convex/lib/donationStart.ts`.
+ */
+import type { DonationStartCode } from "../../../convex/lib/donationStart";
+
+export type DonationStartMessage = { en: string; ar: string };
+
+export const DONATION_START_MESSAGES: Readonly<
+  Record<DonationStartCode, DonationStartMessage>
+> = {
+  CLOSED: {
+    en: "Online donations are closed right now. You can still give by bank transfer using the account numbers below.",
+    ar: "التبرع عبر الإنترنت متوقف حاليًا. يمكنك التبرع بالتحويل البنكي باستخدام أرقام الحسابات بالأسفل.",
+  },
+  AMOUNT_TOO_SMALL: {
+    en: "The smallest donation is 5 EGP. Please enter 5 EGP or more.",
+    ar: "أقل مبلغ للتبرع هو ٥ جنيهات. من فضلك أدخل ٥ جنيهات أو أكثر.",
+  },
+  AMOUNT_NOT_WHOLE: {
+    en: "Please enter a whole number of pounds, with no piastres.",
+    ar: "من فضلك أدخل مبلغًا بالجنيه الكامل، بدون قروش.",
+  },
+  AMOUNT_REFUSED: {
+    en: "This amount couldn't be accepted. Please try a smaller amount.",
+    ar: "تعذّر قبول هذا المبلغ. من فضلك جرّب مبلغًا أصغر.",
+  },
+  TOO_MANY_ATTEMPTS: {
+    en: "Too many attempts. Please wait a few minutes and try again.",
+    ar: "محاولات كثيرة. من فضلك انتظر بضع دقائق ثم حاول مرة أخرى.",
+  },
+  UNAVAILABLE: {
+    en: "Online payment isn't available at the moment. Please try again later, or give by bank transfer.",
+    ar: "الدفع عبر الإنترنت غير متاح حاليًا. من فضلك حاول لاحقًا، أو تبرع بالتحويل البنكي.",
+  },
+  INVALID_FORM: {
+    en: "Please check your name, email and phone number, and tick the consent box.",
+    ar: "من فضلك راجع اسمك وبريدك الإلكتروني ورقم هاتفك، ووافق على الشروط.",
+  },
+  IN_PROGRESS: {
+    en: "Your donation is being prepared. Please wait a moment and try again.",
+    ar: "جارٍ تجهيز تبرعك. من فضلك انتظر لحظة ثم حاول مرة أخرى.",
+  },
+  ALREADY_PAID: {
+    en: "This donation has already been received. Thank you! Reload the page to make another one.",
+    ar: "تم استلام هذا التبرع بالفعل. شكرًا لك! أعد تحميل الصفحة لتتبرع مرة أخرى.",
+  },
+};

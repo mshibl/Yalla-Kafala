@@ -18,6 +18,10 @@ export const env = createEnv({
     EMAIL_OCTOPUS_AUTH_TOKEN: z.string(),
     GOOGLE_CLIENT_ID: z.string(),
     GOOGLE_CLIENT_SECRET: z.string(),
+    // Shared with the Convex deployment: /api/donate/start sends it to the
+    // startDonation action (convex/donations/start.ts). Optional so builds
+    // without donations pass; missing means donations are unavailable.
+    DONATION_START_SECRET: z.string().min(32).optional(),
   },
 
   /**
@@ -45,6 +49,7 @@ export const env = createEnv({
     NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+    DONATION_START_SECRET: process.env.DONATION_START_SECRET,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially
