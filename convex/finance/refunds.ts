@@ -48,12 +48,13 @@ import { errorCode } from "../paymob/process";
 //    other, so together they can't exceed the payment.
 // 2. sendRefund sends the refund to Paymob once (the client sends the POST
 //    at most once, R4). Paymob's answer marks the claim succeeded or failed.
-// 3. A lost answer leaves it `uncertain`: checkRefund READS the payment's
-//    refunded total from Paymob, applies it through applyTransaction (the
-//    only writer of money, R2) and settles the claim by that total
-//    (convex/donations/refundLedger.ts). Never sent again. After
-//    REFUND_NOT_SEEN_AFTER_READS reads that don't show it, it is failed and
-//    staff are alerted; reads that keep failing alert too.
+// 3. A lost or still pending answer leaves it `uncertain`: checkRefund
+//    READS the payment's refunded total from Paymob, applies it through
+//    applyTransaction (the only writer of money, R2) and settles the claim
+//    by that total (convex/donations/refundLedger.ts). Never sent again.
+//    After REFUND_NOT_SEEN_AFTER_READS reads that don't show it, a lost one
+//    is failed and a pending one stays open, and staff are alerted; reads
+//    that keep failing alert too.
 // 4. A claim whose sender never answered (REFUND_CLAIM_STALE_MS) is
 //    treated as uncertain: looked up, never sent.
 //
@@ -261,6 +262,7 @@ export const refundForSend = internalQuery({
       mode: refund.mode,
       amountPiastres: refund.amountPiastres,
       transactionId: donation?.paymobTransactionId,
+      refundTransactionId: refund.paymobRefundTransactionId,
     };
   },
 });
@@ -403,6 +405,34 @@ export const recordSendResult = internalMutation({
       return null;
     }
 
+    if (result.outcome === "succeeded" && result.pending) {
+      // Accepted, not done: it can still fail, so it is not `succeeded`
+      // until Paymob's refunded total shows it (checkRefund). The amount
+      // stays reserved meanwhile.
+      await ctx.db.patch(refundId, {
+        state: "uncertain",
+        paymobRefundTransactionId: result.refundTransactionId,
+        error: "PENDING",
+      });
+      await audit(
+        ctx,
+        refund,
+        {
+          action: "refund_uncertain",
+          fromState: refund.state,
+          toState: "uncertain",
+          detail: `PENDING rtx:${result.refundTransactionId}`,
+        },
+        now,
+      );
+      await ctx.scheduler.runAfter(
+        refundCheckWait(0),
+        internal.finance.refunds.checkRefund,
+        { refundId, attempt: 0 },
+      );
+      return null;
+    }
+
     if (result.outcome === "succeeded") {
       await ctx.db.patch(refundId, {
         state: "succeeded",
@@ -417,9 +447,7 @@ export const recordSendResult = internalMutation({
           action: "refund_succeeded",
           fromState: refund.state,
           toState: "succeeded",
-          detail: `rtx:${result.refundTransactionId}${
-            result.pending ? " pending" : ""
-          }`,
+          detail: `rtx:${result.refundTransactionId}`,
         },
         now,
       );
@@ -548,14 +576,19 @@ export const checkRefund = internalAction({
     });
     if (!refund || refund.state === "failed") return null;
     const record = async (
-      read: { ok: true; totalRefundedPiastres: Piastres } | { ok: false },
+      read:
+        | { ok: true; totalRefundedPiastres: Piastres; declined: boolean }
+        | { ok: false },
       code?: string,
     ) => {
       await ctx.runMutation(internal.finance.refunds.recordCheckResult, {
         refundId,
         attempt,
         ...(read.ok
-          ? { totalRefundedPiastres: read.totalRefundedPiastres }
+          ? {
+              totalRefundedPiastres: read.totalRefundedPiastres,
+              declined: read.declined,
+            }
           : {}),
         ...(code ? { code } : {}),
       });
@@ -580,7 +613,21 @@ export const checkRefund = internalAction({
           { transaction: transactionArg(tx) },
         );
       }
-      await record({ ok: true, totalRefundedPiastres: tx.refundedAmount });
+      // A refund Paymob accepted as pending has its own transaction, which
+      // says whether it was refused in the end.
+      let declined = false;
+      if (refund.state === "uncertain" && refund.refundTransactionId) {
+        const own = await paymob.getTransaction(refund.refundTransactionId);
+        if (own.id !== refund.refundTransactionId) {
+          throw new PaymobError("BAD_RESPONSE");
+        }
+        declined = !own.pending && !own.success;
+      }
+      await record({
+        ok: true,
+        totalRefundedPiastres: tx.refundedAmount,
+        declined,
+      });
     } catch (error) {
       const code = errorCode(error);
       console.warn("PAYMOB_REFUND_CHECK_FAILED", { code });
@@ -594,7 +641,9 @@ export const checkRefund = internalAction({
  * Records one lookup of a refund. An uncertain claim that Paymob's total
  * covers is succeeded; one Paymob still doesn't show after
  * REFUND_NOT_SEEN_AFTER_READS reads is failed and alerted; reads that keep
- * failing alert and go on.
+ * failing alert and go on. A refund Paymob accepted as pending fails only
+ * when its own transaction says it was refused: until then it may still pay
+ * out, so it is alerted, stays reserved and is looked up again.
  */
 export const recordCheckResult = internalMutation({
   args: {
@@ -602,12 +651,14 @@ export const recordCheckResult = internalMutation({
     attempt: v.number(),
     /** Paymob's refunded total, when the read worked. */
     totalRefundedPiastres: v.optional(v.int64()),
+    /** The refund's own transaction ended refused. */
+    declined: v.optional(v.boolean()),
     code: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (
     ctx,
-    { refundId, attempt, totalRefundedPiastres, code },
+    { refundId, attempt, totalRefundedPiastres, declined, code },
   ): Promise<null> => {
     const now = Date.now();
     const refund = await ctx.db.get(refundId);
@@ -657,7 +708,31 @@ export const recordCheckResult = internalMutation({
     if (!after || after.state !== "uncertain") return null;
 
     const reads = (refund.readsWithoutRefund ?? 0) + 1;
-    if (reads >= REFUND_NOT_SEEN_AFTER_READS) {
+    if (declined) {
+      await ctx.db.patch(refundId, {
+        state: "failed",
+        readsWithoutRefund: reads,
+        error: "DECLINED",
+        settledAt: now,
+      });
+      await audit(
+        ctx,
+        refund,
+        {
+          action: "refund_failed",
+          fromState: "uncertain",
+          toState: "failed",
+          detail: `DECLINED after pending total:${total}`,
+        },
+        now,
+      );
+      await alertRefundProblem(ctx, refund, "refund_declined_later", now);
+      return null;
+    }
+    const seenLate = reads >= REFUND_NOT_SEEN_AFTER_READS;
+    if (seenLate && refund.paymobRefundTransactionId) {
+      await alertRefundProblem(ctx, refund, "refund_still_pending", now);
+    } else if (seenLate) {
       // Paymob had hours and shows no such refund: it didn't happen. If it
       // shows up later, the ledger records it as a refund from Paymob.
       await ctx.db.patch(refundId, {

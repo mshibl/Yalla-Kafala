@@ -195,7 +195,8 @@ function DonationsPage() {
       <p className="text-xs text-gray-500">
         A reference finds that donation whatever the other filters say. An email
         must match in full. The export uses the dates, state, kind and method
-        above.
+        above. Voided payments aren&apos;t in the totals: the money never
+        arrived.
       </p>
 
       {totals ? (

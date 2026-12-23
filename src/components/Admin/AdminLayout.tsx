@@ -26,8 +26,7 @@ import {
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
-import { useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { useIsFinance } from "./useIsFinance";
 import { councilTestMode } from "@/lib/councilTestMode";
 
 interface AdminLayoutProps {
@@ -58,7 +57,7 @@ const financeMenuItems: MenuItem[] = [
 
 const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
-  const isFinance = useQuery(api.finance.queries.isFinance) === true;
+  const isFinance = useIsFinance() === true;
 
   const isActive = (path: string) => {
     return pathname === path;

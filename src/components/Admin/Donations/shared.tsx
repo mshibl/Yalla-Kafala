@@ -3,6 +3,7 @@ import React from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { formatPounds } from "../../../../convex/lib/money";
+import { useIsFinance } from "../useIsFinance";
 
 /**
  * Pieces shared by the finance admin's donation pages (YKPAY plan item 17):
@@ -58,6 +59,7 @@ export const ALERT_KIND_LABELS: Record<string, string> = {
   read_back_failed: "Paymob read-back failed",
   refund_problem: "Refund problem",
   mismatch: "Paymob and our records differ",
+  email_failed: "Donor email not sent",
   other: "Other",
 };
 
@@ -77,44 +79,67 @@ export function money(piastres: bigint): string {
   return formatPounds(piastres, "en");
 }
 
-/** A time as a short local date and time, or a dash. */
+/**
+ * Donation dates are Cairo dates for everyone, wherever the browser is, so
+ * two finance users see the same day and the same totals.
+ */
+const TIME_ZONE = "Africa/Cairo";
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** A time as a short Cairo date and time, or a dash. */
 export function when(ms: number | undefined): string {
   if (ms === undefined) return "—";
   return new Date(ms).toLocaleString("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: TIME_ZONE,
   });
 }
 
-/** A date input's value ("YYYY-MM-DD") as the start of that local day. */
-export function dayStart(value: string): number | undefined {
-  if (!value) return undefined;
-  const ms = new Date(`${value}T00:00:00`).getTime();
-  return Number.isFinite(ms) ? ms : undefined;
-}
-
-/** A date input's value as the start of the next local day (exclusive). */
-export function dayEnd(value: string): number | undefined {
-  const start = dayStart(value);
-  if (start === undefined) return undefined;
-  const next = new Date(start);
-  next.setDate(next.getDate() + 1);
-  return next.getTime();
-}
-
-/** A local date as a date input's value. */
+/** The Cairo date at this time, as a date input's value ("YYYY-MM-DD"). */
 export function dateValue(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/** A date value moved by whole calendar days. */
+function shiftDay(value: string, days: number): string {
+  const utc = Date.parse(`${value}T00:00:00Z`) + days * DAY_MS;
+  return new Date(utc).toISOString().slice(0, 10);
+}
+
+/**
+ * A date input's value as the first moment of that Cairo day. Cairo is 3
+ * hours ahead of UTC in summer and 2 in winter, so it is the earlier of the
+ * two that already falls on that date.
+ */
+export function dayStart(value: string): number | undefined {
+  const utcMidnight = Date.parse(`${value}T00:00:00Z`);
+  if (!Number.isFinite(utcMidnight)) return undefined;
+  const summer = utcMidnight - 3 * HOUR_MS;
+  return dateValue(new Date(summer)) === value
+    ? summer
+    : utcMidnight - 2 * HOUR_MS;
+}
+
+/** A date input's value as the start of the next Cairo day (exclusive). */
+export function dayEnd(value: string): number | undefined {
+  if (dayStart(value) === undefined) return undefined;
+  return dayStart(shiftDay(value, 1));
 }
 
 /** The default range: the last 30 days, today included. */
 export function defaultRange(): { from: string; to: string } {
-  const today = new Date();
-  const start = new Date(today);
-  start.setDate(start.getDate() - 29);
-  return { from: dateValue(start), to: dateValue(today) };
+  const today = dateValue(new Date());
+  return { from: shiftDay(today, -29), to: today };
 }
 
 /** Saves CSV text as a file (with a BOM, so Excel reads Arabic names). */
@@ -267,7 +292,7 @@ export function FinanceOnly({
   what: string;
   children: React.ReactNode;
 }) {
-  const isFinance = useQuery(api.finance.queries.isFinance);
+  const isFinance = useIsFinance();
   if (isFinance === undefined) return <p className="p-6">Loading…</p>;
   if (!isFinance) {
     return <p className="p-6">{what} are for finance users only.</p>;

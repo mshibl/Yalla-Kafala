@@ -188,13 +188,17 @@ silent, and so is a lost callback. `reconcile.ts` (timings and pure rules in
   exceed the payment. Only then is `sendRefund` scheduled; it sends the
   refund once.
 - Refunded: `succeeded`. Declined or a client error before sending:
-  `failed`. A timeout or unknown answer: `uncertain`, never sent again. A
-  claim with no answer after 10 minutes also turns `uncertain`.
+  `failed`. A timeout, an unknown answer or a refund Paymob accepted but
+  still calls pending: `uncertain`, never sent again. A claim with no answer
+  after 10 minutes also turns `uncertain`.
 - An uncertain refund is settled by reading the paid transaction's refunded
   total (`checkRefund`, after 1 min, 5 min, 15 min, 1 h, 3 h, then every
   6 h). Uncertain rows are covered oldest first by the total; 5 reads that
   don't cover it mark it `failed` with a `refund_not_seen_at_paymob` alert,
-  and 3 failed reads in a row alert `refund_unsettled`.
+  and 3 failed reads in a row alert `refund_unsettled`. A refund accepted as
+  pending has its own transaction, read too: it is `failed` only when that
+  one was refused (`refund_declined_later`); after 5 reads it alerts
+  `refund_still_pending` and stays open, so it can't be refunded twice.
 - A total that covers more than our rows (and no claim is open) is a refund
   made in Paymob's dashboard: a `paymob_dashboard` row is recorded
   (`convex/donations/refundLedger.ts`, called by `applyTransaction`), from

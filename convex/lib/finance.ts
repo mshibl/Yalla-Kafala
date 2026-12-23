@@ -3,7 +3,7 @@
  * Being signed in is not enough; the caller's `userProfiles` row must carry
  * the "finance" role, which only the internal mutations in
  * convex/finance/roles.ts grant or remove (run from the command line, see
- * docs/agents/finance-role.md).
+ * docs/finance-role.md).
  *
  * Every donation admin function starts with `await requireFinance(ctx)`.
  */

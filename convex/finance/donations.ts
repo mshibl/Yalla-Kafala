@@ -81,10 +81,11 @@ export const listDonations = query({
 });
 
 /**
- * Money received in a date range: paid, partly refunded, refunded and
- * voided donations of the counted mode only (on the live deployment, live
- * rows only, R7), with what was returned. Reads at most MAX_EXPORT_ROWS
- * rows; `truncated` says when the range holds more.
+ * Money received in a date range: paid, partly refunded and refunded
+ * donations of the counted mode only (on the live deployment, live rows
+ * only, R7), with what was returned. A voided payment was cancelled before
+ * the money moved, so it is counted in neither. Reads at most
+ * MAX_EXPORT_ROWS rows; `truncated` says when the range holds more.
  */
 export const donationTotals = query({
   args: { from: v.number(), to: v.number() },
@@ -98,6 +99,7 @@ export const donationTotals = query({
     let read = 0;
     let truncated = false;
     for (const state of DONATION_PAID_STATES) {
+      if (state === "voided") continue;
       const left = MAX_EXPORT_ROWS - read;
       if (left <= 0) {
         truncated = true;
