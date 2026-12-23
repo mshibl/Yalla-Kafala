@@ -69,7 +69,7 @@ export type DonationStatusResponse =
       result: "received";
       amountPiastres: number;
       kind: DonationResultKind;
-      /** True the first time this browser sees this donation received. */
+      /** True the first time this browser sees this live donation received. */
       track: boolean;
     };
 

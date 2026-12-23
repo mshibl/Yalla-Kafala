@@ -12,6 +12,7 @@ import type {
 } from "@/lib/donations/donorManage";
 import type { DonationState } from "../../../convex/lib/donationRules";
 import { DONOR_EMAIL_MAX } from "../../../convex/lib/donationStart";
+import { formatPounds } from "../../../convex/lib/money";
 
 /**
  * The donor page for a monthly gift (YKPAY plan item 13, YKPAY-17, R6).
@@ -264,15 +265,6 @@ const copy: Record<Locale, Copy> = {
 
 const inputClass =
   "block min-h-12 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-gray-900 shadow-sm outline-none transition-colors placeholder:text-gray-400 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30";
-
-/** Pounds, on screen only (R9): amounts are whole piastres everywhere else. */
-function formatPounds(amountPiastres: number, locale: Locale): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-EG", {
-    style: "currency",
-    currency: "EGP",
-    maximumFractionDigits: 0,
-  }).format(amountPiastres / 100);
-}
 
 /** A date without a time, in Cairo (U13: Paymob's time zone is unproved). */
 function formatDate(time: number, locale: Locale): string {
@@ -741,7 +733,7 @@ export default function DonorManage({ locale }: { locale: Locale }) {
           </p>
         )}
         <p className="mt-4 text-3xl font-semibold text-primary">
-          {t.monthly(formatPounds(gift.amountPiastres, locale))}
+          {t.monthly(formatPounds(BigInt(gift.amountPiastres), locale))}
         </p>
 
         <dl className="mt-6 divide-y divide-gray-100">
@@ -783,7 +775,7 @@ export default function DonorManage({ locale }: { locale: Locale }) {
                 </span>
                 <span className="flex items-baseline gap-3">
                   <span className="font-medium text-gray-900">
-                    {formatPounds(payment.amountPiastres, locale)}
+                    {formatPounds(BigInt(payment.amountPiastres), locale)}
                   </span>
                   <span
                     className={

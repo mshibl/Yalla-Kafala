@@ -20,7 +20,7 @@ import { isDonationReference } from "../../../../../convex/lib/reference";
  *
  * Answers `{ result }`: `received` (with the amount in piastres, one-time or
  * monthly, and `track` the first time this browser sees it received, so the
- * page sends its donation event once), `confirming`, `not_completed` or
+ * page sends its donation event once; live payments only), `confirming`, `not_completed` or
  * `none`. No reference, name, email or phone is in the answer, and nothing
  * is logged.
  */
@@ -57,7 +57,9 @@ export async function GET(request: NextRequest) {
   const amountPiastres = Number(row.amountPiastres);
   if (!Number.isSafeInteger(amountPiastres)) return answer({ result: "none" });
 
+  // The ad pixel and PostHog count real money only, never a test payment.
   const track =
+    row.mode === "live" &&
     request.cookies.get(DONATION_TRACKED_COOKIE)?.value !== reference;
   const response = answer({
     result,

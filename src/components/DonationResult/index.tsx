@@ -9,6 +9,7 @@ import type {
   DonationResultKind,
   DonationStatusResponse,
 } from "@/lib/donations/donationResult";
+import { formatPounds } from "../../../convex/lib/money";
 
 /**
  * The result page after Paymob's checkout (YKPAY plan item 11, R1, R6).
@@ -88,15 +89,6 @@ const copy = {
     home: "العودة إلى الصفحة الرئيسية",
   },
 } as const;
-
-/** Pounds, on screen only (R9): amounts are whole piastres everywhere else. */
-function formatPounds(amountPiastres: number, locale: Locale): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-EG", {
-    style: "currency",
-    currency: "EGP",
-    maximumFractionDigits: 0,
-  }).format(amountPiastres / 100);
-}
 
 type Fbq = (...args: unknown[]) => void;
 
@@ -215,7 +207,7 @@ export default function DonationResult({ locale }: { locale: Locale }) {
       body = t.slowBody;
       break;
     case "received": {
-      const amount = formatPounds(view.amountPiastres, locale);
+      const amount = formatPounds(BigInt(view.amountPiastres), locale);
       icon = (
         <CheckCircle2 className="h-7 w-7 text-emerald-600" aria-hidden="true" />
       );

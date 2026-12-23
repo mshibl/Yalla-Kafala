@@ -6,6 +6,7 @@ import { donationSettings, walletOffered } from "./settings";
 import {
   donationKindValidator,
   donationStateValidator,
+  paymobModeValidator,
   piastresValidator,
 } from "./validators";
 
@@ -25,6 +26,7 @@ export const returnPageStatus = query({
       state: donationStateValidator,
       kind: donationKindValidator,
       amountPiastres: piastresValidator,
+      mode: paymobModeValidator,
     }),
   ),
   handler: async (ctx, { secret, reference }) => {
@@ -42,6 +44,7 @@ export const returnPageStatus = query({
       state: row.state,
       kind: row.kind,
       amountPiastres: row.amountPiastres,
+      mode: row.mode,
     };
   },
 });
