@@ -9,7 +9,8 @@ import {
 import {
   countedMode,
   DETAIL_HISTORY_LIMIT,
-  MAX_EXPORT_ROWS,
+  MAX_PAGE_ROWS_READ,
+  MAX_TOTAL_ROWS,
   parseAdminSearch,
 } from "../lib/adminExport";
 import { DONATION_PAID_STATES } from "../lib/donationRules";
@@ -75,17 +76,18 @@ export const listDonations = query({
       ctx,
       filters,
       parsed.kind === "email" ? parsed.email : undefined,
-    ).paginate(paginationOpts);
+    ).paginate({ ...paginationOpts, maximumRowsRead: MAX_PAGE_ROWS_READ });
     return { ...result, page: result.page.map(adminDonation) };
   },
 });
 
 /**
- * Money received in a date range: paid, partly refunded and refunded
- * donations of the counted mode only (on the live deployment, live rows
- * only, R7), with what was returned. A voided payment was cancelled before
- * the money moved, so it is counted in neither. Reads at most
- * MAX_EXPORT_ROWS rows; `truncated` says when the range holds more.
+ * Money received in a date range, by the day it was paid: paid, partly
+ * refunded and refunded donations of the counted mode only (on the live
+ * deployment, live rows only, R7), with what was returned of them since. A
+ * voided payment was cancelled before the money moved, so it is counted in
+ * neither. Reads at most MAX_TOTAL_ROWS rows; `truncated` says when the
+ * range holds more.
  */
 export const donationTotals = query({
   args: { from: v.number(), to: v.number() },
@@ -96,29 +98,30 @@ export const donationTotals = query({
     let count = 0;
     let receivedPiastres = 0n;
     let refundedPiastres = 0n;
-    let read = 0;
     let truncated = false;
     for (const state of DONATION_PAID_STATES) {
       if (state === "voided") continue;
-      const left = MAX_EXPORT_ROWS - read;
-      if (left <= 0) {
-        truncated = true;
-        break;
-      }
+      // One row past the cap (even with none left) shows whether there are more.
+      const left = MAX_TOTAL_ROWS - count;
       const rows = await ctx.db
         .query("donations")
-        .withIndex("by_state_created", (q) =>
-          q.eq("state", state).gte("createdAt", from).lt("createdAt", to),
+        .withIndex("by_mode_state_paid", (q) =>
+          q
+            .eq("mode", mode)
+            .eq("state", state)
+            .gte("paidAt", from)
+            .lt("paidAt", to),
         )
-        .filter((q) => q.eq(q.field("mode"), mode))
         .take(left + 1);
-      if (rows.length > left) truncated = true;
       for (const row of rows.slice(0, left)) {
         count += 1;
         receivedPiastres += row.amountPiastres;
         refundedPiastres += row.refundedPiastres;
       }
-      read += Math.min(rows.length, left);
+      if (rows.length > left) {
+        truncated = true;
+        break;
+      }
     }
     return { mode, count, receivedPiastres, refundedPiastres, truncated };
   },
@@ -126,7 +129,7 @@ export const donationTotals = query({
 
 /**
  * One donation with its history: audit entries, refunds, staff alerts,
- * emails (state only, never the address or text) and Paymob callbacks
+ * emails (address and state, never the text) and Paymob callbacks
  * (IDs and outcome only).
  */
 export const donationDetail = query({

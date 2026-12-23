@@ -30,6 +30,7 @@ import {
   RECONCILE_BATCH_SIZE,
   RECONCILE_MAX_BATCHES,
   rereadHow,
+  WEEKLY_REREAD_WINDOW_MS,
 } from "../lib/reconcile";
 import {
   getPaymobClient,
@@ -49,7 +50,8 @@ import { errorCode } from "./process";
 //   counted and tried again, and alerted after a few. 24 hours after an
 //   expiry, lateLookup looks again for a late success.
 // - dailyReread (crons.ts, daily): re-reads the last 48 hours' donations
-//   (failed and expired included) and the donations of open refunds.
+//   (failed and expired included) and the donations of open refunds. Once a
+//   week the same job re-reads the last 30 days' paid donations.
 //
 // Every job works in batches of RECONCILE_BATCH_SIZE, one action each, and
 // a failure on one donation is logged (a code only) and skipped, never
@@ -152,27 +154,51 @@ async function applyRead(
 
 // ---- Expiry: pending donations whose checkout expired ----
 
-/** Up to one batch of this mode's pending donations due for a lookup. */
+/**
+ * Up to one batch of this mode's pending donations due for a lookup, oldest
+ * first from `from`. `next` is where the following scan starts (null: all
+ * seen), so rows that stay pending (flagged, another mode, still waiting)
+ * never keep newer ones from being looked up.
+ */
 export const dueForLookup = internalQuery({
-  args: { mode: paymobModeValidator, now: v.number() },
-  returns: v.array(v.id("donations")),
-  handler: async (ctx, { mode, now }) => {
+  args: {
+    mode: paymobModeValidator,
+    now: v.number(),
+    from: v.optional(v.number()),
+  },
+  returns: v.object({
+    donationIds: v.array(v.id("donations")),
+    next: v.union(v.number(), v.null()),
+  }),
+  handler: async (ctx, { mode, now, from }) => {
     const rows = await ctx.db
       .query("donations")
       .withIndex("by_state_created", (q) =>
-        q.eq("state", "pending").lte("createdAt", now),
+        q
+          .eq("state", "pending")
+          .gte("createdAt", from ?? 0)
+          .lte("createdAt", now),
       )
       .take(PENDING_SCAN_LIMIT);
     const due: Id<"donations">[] = [];
+    // A row looked up a moment ago is no longer due, so starting again at
+    // the last row's own time repeats nothing.
+    let next =
+      rows.length === PENDING_SCAN_LIMIT
+        ? (rows[rows.length - 1]?.createdAt ?? null)
+        : null;
     for (const row of rows) {
       // A flagged row (a payment we refused, R3) waits for staff: looking
       // it up again would only repeat the refusal.
       if (row.mode !== mode || row.flag !== undefined) continue;
       if (!isDueForLookup(row, now, CHECKOUT_TTL_MS)) continue;
       due.push(row._id);
-      if (due.length >= RECONCILE_BATCH_SIZE) break;
+      if (due.length >= RECONCILE_BATCH_SIZE) {
+        next = row.createdAt;
+        break;
+      }
     }
-    return due;
+    return { donationIds: due, next };
   },
 });
 
@@ -324,20 +350,26 @@ async function lookUpPending(
 
 /**
  * The expiry job (crons.ts): one batch of due lookups, then the next batch
- * at once while a full batch came back, up to RECONCILE_MAX_BATCHES.
+ * at once until every pending donation was seen, up to
+ * RECONCILE_MAX_BATCHES.
  */
 export const expireDue = internalAction({
-  args: { batch: v.optional(v.number()) },
+  args: { batch: v.optional(v.number()), from: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const client = paymobFor(ctx);
     if (!client) return null;
-    const ids: Id<"donations">[] = await ctx.runQuery(
-      internal.paymob.reconcile.dueForLookup,
-      { mode: client.mode, now: Date.now() },
-    );
+    const {
+      donationIds,
+      next,
+    }: { donationIds: Id<"donations">[]; next: number | null } =
+      await ctx.runQuery(internal.paymob.reconcile.dueForLookup, {
+        mode: client.mode,
+        now: Date.now(),
+        from: args.from,
+      });
     let failed = 0;
-    for (const donationId of ids) {
+    for (const donationId of donationIds) {
       try {
         await lookUpPending(ctx, client.paymob, client.mode, donationId);
       } catch (error) {
@@ -347,9 +379,10 @@ export const expireDue = internalAction({
     }
     if (failed > 0) console.warn("PAYMOB_EXPIRY_BATCH", { failed });
     const batch = (args.batch ?? 0) + 1;
-    if (ids.length >= RECONCILE_BATCH_SIZE && batch < RECONCILE_MAX_BATCHES) {
+    if (next !== null && batch < RECONCILE_MAX_BATCHES) {
       await ctx.scheduler.runAfter(0, internal.paymob.reconcile.expireDue, {
         batch,
+        from: next,
       });
     }
     return null;
@@ -403,20 +436,26 @@ export const recentPage = internalQuery({
   args: {
     mode: paymobModeValidator,
     since: v.number(),
+    /** Only donations Paymob holds money for (the weekly read). */
+    paidOnly: v.optional(v.boolean()),
     paginationOpts: paginationOptsValidator,
   },
   returns: rereadPageValidator,
   handler: async (
     ctx,
-    { mode, since, paginationOpts },
+    { mode, since, paidOnly, paginationOpts },
   ): Promise<RereadPage> => {
+    const wanted = (row: Doc<"donations">) =>
+      paidOnly
+        ? row.state === "paid" || row.state === "partly_refunded"
+        : rereadHow(row) !== "skip";
     const page = await ctx.db
       .query("donations")
       .withIndex("by_created", (q) => q.gte("createdAt", since))
       .paginate(paginationOpts);
     return {
       donationIds: page.page
-        .filter((row) => row.mode === mode && rereadHow(row) !== "skip")
+        .filter((row) => row.mode === mode && wanted(row))
         .map((row) => row._id),
       continueCursor: page.continueCursor,
       isDone: page.isDone,
@@ -488,13 +527,22 @@ type RereadPhase = (typeof REREAD_PHASES)[number];
 /** The daily job reads at most this many batches in one run. */
 const DAILY_MAX_BATCHES = 200;
 
+/** The weekly job covers a longer window, so it may read more. */
+const WEEKLY_MAX_BATCHES = 2000;
+
 /**
  * The daily job (crons.ts): re-reads every donation of the last 48 hours
  * that isn't pending or final, then the donations of open refunds, one
  * batch per action. Each batch schedules the next.
+ *
+ * The weekly job is the same with `paidOnly`: every paid or partly
+ * refunded donation of the last 30 days, so a refund or void made on
+ * Paymob's dashboard whose callback was lost is still found. Open refunds
+ * are left to the daily one.
  */
 export const dailyReread = internalAction({
   args: {
+    paidOnly: v.optional(v.boolean()),
     phase: v.optional(
       v.union(
         v.literal("recent"),
@@ -511,7 +559,11 @@ export const dailyReread = internalAction({
     const client = paymobFor(ctx);
     if (!client) return null;
     const phase: RereadPhase = args.phase ?? "recent";
-    const since = args.since ?? Date.now() - DAILY_REREAD_WINDOW_MS;
+    const paidOnly = args.paidOnly === true;
+    const since =
+      args.since ??
+      Date.now() -
+        (paidOnly ? WEEKLY_REREAD_WINDOW_MS : DAILY_REREAD_WINDOW_MS);
     const paginationOpts = {
       cursor: args.cursor ?? null,
       numItems: RECONCILE_BATCH_SIZE,
@@ -521,6 +573,7 @@ export const dailyReread = internalAction({
         ? await ctx.runQuery(internal.paymob.reconcile.recentPage, {
             mode: client.mode,
             since,
+            paidOnly,
             paginationOpts,
           })
         : await ctx.runQuery(internal.paymob.reconcile.openRefundsPage, {
@@ -541,11 +594,13 @@ export const dailyReread = internalAction({
     if (failed > 0) console.warn("PAYMOB_REREAD_BATCH", { phase, failed });
 
     const batch = (args.batch ?? 0) + 1;
-    if (batch >= DAILY_MAX_BATCHES) {
+    if (batch >= (paidOnly ? WEEKLY_MAX_BATCHES : DAILY_MAX_BATCHES)) {
       console.warn("PAYMOB_REREAD_STOPPED", { code: "MAX_BATCHES" });
       return null;
     }
-    const nextPhase = REREAD_PHASES[REREAD_PHASES.indexOf(phase) + 1];
+    const nextPhase = paidOnly
+      ? undefined
+      : REREAD_PHASES[REREAD_PHASES.indexOf(phase) + 1];
     const next: { phase: RereadPhase; cursor: string | null } | undefined =
       !page.isDone
         ? { phase, cursor: page.continueCursor }
@@ -553,6 +608,7 @@ export const dailyReread = internalAction({
     if (next) {
       await ctx.scheduler.runAfter(0, internal.paymob.reconcile.dailyReread, {
         ...next,
+        paidOnly,
         since,
         batch,
       });

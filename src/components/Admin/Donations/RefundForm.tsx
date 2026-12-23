@@ -123,7 +123,7 @@ export function RefundForm({
         stopGift: askStop && stopGift === "yes",
       });
       toast.success(
-        `Refund of ${money(amountPiastres)} sent to Paymob. Its state shows in the list below.${stopText(result.stop)}`,
+        `Refund of ${money(amountPiastres)} requested. Check its state below.${stopText(result.stop)}`,
       );
       setAmount("");
       setConfirm("");

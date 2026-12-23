@@ -15,8 +15,16 @@ import { assertPiastres, PIASTRES_PER_POUND, type Piastres } from "./money";
 
 /** The longest date range one export or one total covers. */
 export const MAX_EXPORT_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
-/** Rows one export or one total reads at most; past it the result says so. */
-export const MAX_EXPORT_ROWS = 10_000;
+/** Rows one export page holds; the admin page asks until there are no more. */
+export const EXPORT_PAGE_ROWS = 1_000;
+/** Rows one total reads at most; past it the result says so. */
+export const MAX_TOTAL_ROWS = 8_000;
+/**
+ * Rows one list or export page reads at most. A filter that few rows match
+ * then gives a short page (maybe an empty one) with more to load, instead of
+ * reading the whole range and failing on Convex's read limit.
+ */
+export const MAX_PAGE_ROWS_READ = 5_000;
 /** The longest note staff can write when they mark an alert handled. */
 export const MAX_ALERT_NOTE_CHARS = 1_000;
 /** History rows a detail view shows at most (per kind). */
@@ -36,16 +44,20 @@ export function countedMode(env: DonationEnv): PaymobMode {
 /** The first characters a spreadsheet reads as a formula or command. */
 const FORMULA_START = /^[=+\-@\t\r]/;
 
+/** A phone as we store it: `+` and digits only, so it can't be a formula. */
+const PHONE = /^\+\d{6,15}$/;
+
 /**
  * One CSV cell. A value a spreadsheet would run as a formula (starting
  * with `=`, `+`, `-`, `@`, a tab or a carriage return) gets a leading `'`
- * so it shows as text (OWASP "CSV injection"). Cells with a comma, quote
- * or line break are quoted, quotes doubled.
+ * so it shows as text (OWASP "CSV injection"); a plain phone number is kept
+ * as it is. Cells with a comma, quote or line break are quoted, quotes
+ * doubled.
  */
 export function csvCell(value: string | number | bigint | undefined): string {
   if (value === undefined) return "";
   let text = String(value);
-  if (FORMULA_START.test(text)) text = `'${text}`;
+  if (FORMULA_START.test(text) && !PHONE.test(text)) text = `'${text}`;
   if (/[",\r\n]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
   return text;
 }

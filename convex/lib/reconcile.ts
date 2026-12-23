@@ -36,7 +36,10 @@ export const LATE_LOOKUP_AFTER_MS = 24 * 60 * 60 * 1000;
 /** How far back the daily job re-reads donations. */
 export const DAILY_REREAD_WINDOW_MS = 48 * 60 * 60 * 1000;
 
-/** At most this many pending rows are scanned to find the due ones. */
+/** How far back the weekly job re-reads paid donations. */
+export const WEEKLY_REREAD_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** At most this many pending rows are scanned in one query. */
 export const PENDING_SCAN_LIMIT = 500;
 
 /** The fields of a pending donation the due check reads. */

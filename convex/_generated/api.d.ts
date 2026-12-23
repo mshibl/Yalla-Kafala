@@ -48,6 +48,7 @@ import type * as finance_refunds from "../finance/refunds.js";
 import type * as finance_roles from "../finance/roles.js";
 import type * as http from "../http.js";
 import type * as lib_adminExport from "../lib/adminExport.js";
+import type * as lib_attemptLimits from "../lib/attemptLimits.js";
 import type * as lib_donationRules from "../lib/donationRules.js";
 import type * as lib_donationStart from "../lib/donationStart.js";
 import type * as lib_emailRules from "../lib/emailRules.js";
@@ -131,6 +132,7 @@ declare const fullApi: ApiFromModules<{
   "finance/roles": typeof finance_roles;
   http: typeof http;
   "lib/adminExport": typeof lib_adminExport;
+  "lib/attemptLimits": typeof lib_attemptLimits;
   "lib/donationRules": typeof lib_donationRules;
   "lib/donationStart": typeof lib_donationStart;
   "lib/emailRules": typeof lib_emailRules;

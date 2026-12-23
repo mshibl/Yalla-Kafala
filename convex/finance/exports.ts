@@ -10,8 +10,9 @@ import {
 import {
   countedMode,
   csvLine,
+  EXPORT_PAGE_ROWS,
   isoTime,
-  MAX_EXPORT_ROWS,
+  MAX_PAGE_ROWS_READ,
   piastresToPoundsText,
 } from "../lib/adminExport";
 import { requireFinance } from "../lib/finance";
@@ -22,8 +23,12 @@ import { checkRange, donationsQuery, monthlyGiftsQuery } from "./adminRows";
 // (who, which list, how many rows; never donor details). Only rows of the
 // counted mode are exported: on the live deployment, live rows only, never
 // test or fake ones (R7). Every cell goes through `csvCell`, which
-// neutralises spreadsheet formulas. A date range is required and capped,
-// and an export holds at most MAX_EXPORT_ROWS rows (`truncated` says so).
+// neutralises spreadsheet formulas. A date range is required and capped.
+//
+// One call gives one page of at most EXPORT_PAGE_ROWS rows, so a big export
+// can't pass Convex's limits: the caller starts with `cursor: null`, passes
+// each `continueCursor` back until `isDone`, and joins the `csv` parts (the
+// header line is only in the first). Each page has its own audit entry.
 
 const DONATION_COLUMNS = [
   "reference",
@@ -70,18 +75,18 @@ export const exportDonations = mutation({
     state: v.optional(donationStateValidator),
     kind: v.optional(donationKindValidator),
     method: v.optional(donationMethodValidator),
+    cursor: v.union(v.string(), v.null()),
   },
-  handler: async (ctx, filters) => {
+  handler: async (ctx, { cursor, ...filters }) => {
     const userId = await requireFinance(ctx);
     checkRange(filters.from, filters.to);
     const mode = countedMode(process.env as DonationEnv);
-    const rows = await donationsQuery(ctx, { ...filters, mode }).take(
-      MAX_EXPORT_ROWS + 1,
-    );
-    const truncated = rows.length > MAX_EXPORT_ROWS;
-    const kept = rows.slice(0, MAX_EXPORT_ROWS);
-    let csv = csvLine(DONATION_COLUMNS);
-    for (const row of kept) {
+    const { page, isDone, continueCursor } = await donationsQuery(ctx, {
+      ...filters,
+      mode,
+    }).paginate(pageOptions(cursor));
+    let csv = cursor === null ? csvLine(DONATION_COLUMNS) : "";
+    for (const row of page) {
       csv += csvLine([
         row.reference,
         isoTime(row.createdAt),
@@ -104,10 +109,10 @@ export const exportDonations = mutation({
     await ctx.db.insert("donationAudit", {
       action: "export_donations",
       actor: userId,
-      detail: exportDetail(mode, kept.length, truncated, filters),
+      detail: exportDetail(mode, page.length, cursor !== null, filters),
       time: Date.now(),
     });
-    return { csv, rows: kept.length, truncated, mode };
+    return { csv, rows: page.length, isDone, continueCursor };
   },
 });
 
@@ -116,18 +121,18 @@ export const exportMonthlyGifts = mutation({
     from: v.number(),
     to: v.number(),
     state: v.optional(monthlyGiftStateValidator),
+    cursor: v.union(v.string(), v.null()),
   },
-  handler: async (ctx, filters) => {
+  handler: async (ctx, { cursor, ...filters }) => {
     const userId = await requireFinance(ctx);
     checkRange(filters.from, filters.to);
     const mode = countedMode(process.env as DonationEnv);
-    const rows = await monthlyGiftsQuery(ctx, { ...filters, mode }).take(
-      MAX_EXPORT_ROWS + 1,
-    );
-    const truncated = rows.length > MAX_EXPORT_ROWS;
-    const kept = rows.slice(0, MAX_EXPORT_ROWS);
-    let csv = csvLine(GIFT_COLUMNS);
-    for (const row of kept) {
+    const { page, isDone, continueCursor } = await monthlyGiftsQuery(ctx, {
+      ...filters,
+      mode,
+    }).paginate(pageOptions(cursor));
+    let csv = cursor === null ? csvLine(GIFT_COLUMNS) : "";
+    for (const row of page) {
       csv += csvLine([
         row._id,
         isoTime(row.createdAt),
@@ -150,18 +155,26 @@ export const exportMonthlyGifts = mutation({
     await ctx.db.insert("donationAudit", {
       action: "export_monthly_gifts",
       actor: userId,
-      detail: exportDetail(mode, kept.length, truncated, filters),
+      detail: exportDetail(mode, page.length, cursor !== null, filters),
       time: Date.now(),
     });
-    return { csv, rows: kept.length, truncated, mode };
+    return { csv, rows: page.length, isDone, continueCursor };
   },
 });
+
+function pageOptions(cursor: string | null) {
+  return {
+    cursor,
+    numItems: EXPORT_PAGE_ROWS,
+    maximumRowsRead: MAX_PAGE_ROWS_READ,
+  };
+}
 
 /** The audit entry's detail: the mode, range, filters and row count. */
 function exportDetail(
   mode: string,
   rows: number,
-  truncated: boolean,
+  continued: boolean,
   filters: { from: number; to: number } & Record<string, unknown>,
 ): string {
   const parts = [
@@ -174,6 +187,6 @@ function exportDetail(
     const value = filters[key];
     if (typeof value === "string") parts.push(`${key}=${value}`);
   }
-  if (truncated) parts.push("truncated");
+  if (continued) parts.push("continued");
   return parts.join(" ");
 }

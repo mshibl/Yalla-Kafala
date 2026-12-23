@@ -555,6 +555,7 @@ export default function DonateForm({
             aria-describedby={describedBy("name")}
             className={cn(
               inputClass,
+              "ph-no-capture",
               errors.name ? "border-red-600" : "border-gray-200",
             )}
           />
@@ -584,6 +585,7 @@ export default function DonateForm({
             aria-describedby={describedBy("email", id("email-hint"))}
             className={cn(
               inputClass,
+              "ph-no-capture",
               errors.email ? "border-red-600" : "border-gray-200",
             )}
           />
@@ -621,7 +623,7 @@ export default function DonateForm({
             aria-describedby={describedBy("phone")}
             className={cn(
               inputClass,
-              "tabular-nums",
+              "ph-no-capture tabular-nums",
               errors.phone ? "border-red-600" : "border-gray-200",
             )}
           />

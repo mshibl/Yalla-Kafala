@@ -24,9 +24,12 @@
  * |                                | or anything else: off, in every mode including  |
  * |                                | `fake`. Existing gifts (renewals, stops,        |
  * |                                | refunds) never look at it.                      |
+ * | `DONATIONS_TEST_DEPLOYMENT`    | `1` on a cloud deployment made for testing: it  |
+ * |                                | may then run `fake` and `test`. Not needed on a |
+ * |                                | local backend or on acoustic-barracuda-42.      |
  *
- * The live deployment refuses `fake` and `test`: there, only `live` makes
- * donations available. Closing donations stops new gifts only (R8):
+ * Every deployment not known to be a test one (`isLiveDeployment`) refuses
+ * `fake` and `test`: there, only `live` makes donations available. Closing donations stops new gifts only (R8):
  * callbacks, renewals, stops and refunds look at `available`, not `open`.
  *
  * Set them with `npx convex env set NAME value` on a local or test backend.
@@ -50,6 +53,12 @@ export type PaymobMode = (typeof PAYMOB_MODES)[number];
  * A deployment can also declare itself live with `DONATIONS_LIVE_DEPLOYMENT=1`.
  */
 export const LIVE_CONVEX_DEPLOYMENTS = ["energetic-eagle-328"] as const;
+
+/**
+ * The Convex cloud deployments that may run the fake and test modes. Any
+ * other needs `DONATIONS_TEST_DEPLOYMENT=1`; a local backend needs nothing.
+ */
+export const TEST_CONVEX_DEPLOYMENTS = ["acoustic-barracuda-42"] as const;
 
 export type PaymobKeys = {
   secretKey: string;
@@ -101,6 +110,7 @@ export type DonationEnv = {
   DONATIONS_OPEN?: string;
   DONATIONS_MONTHLY?: string;
   DONATIONS_LIVE_DEPLOYMENT?: string;
+  DONATIONS_TEST_DEPLOYMENT?: string;
   /** Set by Convex on every deployment, e.g. https://name-123.convex.cloud */
   CONVEX_CLOUD_URL?: string;
 };
@@ -126,17 +136,29 @@ export function parseDonationsMonthly(raw: string | undefined): boolean {
   return raw?.trim().toLowerCase() === "on";
 }
 
-/** Whether this deployment serves the public site. */
+/**
+ * Whether this deployment must be treated as the public site's. Unknown
+ * counts as live: only a local backend, a deployment in
+ * TEST_CONVEX_DEPLOYMENTS, or one that says so with
+ * `DONATIONS_TEST_DEPLOYMENT=1` is a test one. So a new or renamed
+ * production deployment refuses the fake and test modes without anyone
+ * having to list it here. The live names win over every flag.
+ */
 export function isLiveDeployment(env: DonationEnv): boolean {
   if (env.DONATIONS_LIVE_DEPLOYMENT?.trim() === "1") return true;
   let host = "";
   try {
     host = new URL(env.CONVEX_CLOUD_URL ?? "").hostname;
   } catch {
-    return false;
+    // No address: only the flag below can say it is a test deployment.
   }
   const name = host.split(".")[0] ?? "";
-  return (LIVE_CONVEX_DEPLOYMENTS as readonly string[]).includes(name);
+  if ((LIVE_CONVEX_DEPLOYMENTS as readonly string[]).includes(name)) {
+    return true;
+  }
+  if (env.DONATIONS_TEST_DEPLOYMENT?.trim() === "1") return false;
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return false;
+  return !(TEST_CONVEX_DEPLOYMENTS as readonly string[]).includes(name);
 }
 
 function parseIntegrationId(raw: string | undefined): number | undefined {
@@ -163,7 +185,9 @@ export function readDonationSettings(env: DonationEnv): DonationSettings {
     );
   }
   if (mode !== "live" && isLiveDeployment(env)) {
-    return unavailable(`the live deployment refuses PAYMOB_MODE=${mode}`);
+    return unavailable(
+      `PAYMOB_MODE=${mode} is refused: this is the live deployment, or one not marked as a test one (DONATIONS_TEST_DEPLOYMENT=1)`,
+    );
   }
   const open = parseDonationsOpen(env.DONATIONS_OPEN);
   const monthlySwitch = parseDonationsMonthly(env.DONATIONS_MONTHLY);

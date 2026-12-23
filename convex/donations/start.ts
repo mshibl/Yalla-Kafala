@@ -9,6 +9,13 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import {
+  UNKNOWN_IP,
+  UNKNOWN_IP_FACTOR,
+  emailForLimit,
+  ipForLimit,
+  limitKey,
+} from "../lib/attemptLimits";
+import {
   CHECKOUT_TTL_MS,
   DONATION_CHANGE_CODES,
   DONATION_START_CODES,
@@ -134,25 +141,6 @@ const ITEM_NAME = {
     ar: "تبرع شهري لـ يلا كفالة",
   },
 } as const;
-
-/**
- * SHA-256 of the shared secret and a value: a counter key that doesn't
- * store the IP or email, and can't be reversed by hashing every IPv4.
- */
-async function limitKey(
-  kind: "ip" | "email",
-  value: string,
-  secret: string,
-): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${secret}\u0000${kind}\u0000${value}`),
-  );
-  const hex = Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-  return `${kind}:${hex}`;
-}
 
 /** Only http(s) return addresses; plain http only for a local site. */
 function isReturnUrl(raw: string): boolean {
@@ -316,7 +304,7 @@ async function startChecked(
     throw error;
   }
 
-  const ip = args.clientIp?.trim();
+  const ip = ipForLimit(args.clientIp);
   const monthly = form.frequency === "monthly";
   const begun = await ctx.runMutation(internal.donations.start.begin, {
     key: form.key,
@@ -328,8 +316,10 @@ async function startChecked(
     language: form.language,
     mode: settings.mode,
     startedBy: args.startedBy,
-    ipKey: ip ? await limitKey("ip", ip, args.secret) : undefined,
-    emailKey: await limitKey("email", form.email, args.secret),
+    ipKey: await limitKey("ip", ip, args.secret),
+    ipLimit:
+      DONATION_START_LIMITS.perIp * (ip === UNKNOWN_IP ? UNKNOWN_IP_FACTOR : 1),
+    emailKey: await limitKey("email", emailForLimit(form.email), args.secret),
     ...(args.replacesGiftId ? { replacesGiftId: args.replacesGiftId } : {}),
   });
   if (begun.kind === "refuse") return { ok: false, code: begun.code };
@@ -342,6 +332,7 @@ async function startChecked(
   }
 
   // The row is saved: now, and only now, Paymob. Sent once (R4).
+  let started: StartPaymentResult & { paymobPlanId?: string };
   try {
     const input = {
       reference: begun.reference,
@@ -357,26 +348,12 @@ async function startChecked(
     // Monthly: card only, on the shared plan (ensurePlan finds or makes
     // it and saves it in paymobPlans). One-time: card, and wallet when its
     // integration exists (U8).
-    const started: StartPaymentResult & { paymobPlanId?: string } = monthly
+    started = monthly
       ? await paymob.startSubscription(input)
       : await paymob.startPayment({
           ...input,
           methods: oneTimeMethods(settings),
         });
-    await ctx.runMutation(internal.donations.start.checkoutReady, {
-      donationId: begun.donationId,
-      checkoutUrl: started.checkoutUrl,
-      paymobIntentionId: started.intentionId,
-      paymobOrderId: started.paymobOrderId,
-      ...(started.paymobPlanId !== undefined
-        ? { paymobPlanId: started.paymobPlanId }
-        : {}),
-    });
-    return {
-      ok: true,
-      checkoutUrl: started.checkoutUrl,
-      reference: begun.reference,
-    };
   } catch (error) {
     // TEMPORARY: Paymob may have made the intention. Close the row to new
     // use, keep it pending for the lookup, never resend (R4).
@@ -396,6 +373,45 @@ async function startChecked(
     // donor's bank's limit behind it): ask for a smaller one.
     return refuse(reason === "refused" ? "AMOUNT_REFUSED" : "UNAVAILABLE");
   }
+
+  // Paymob made the checkout: from here a failure is ours, not Paymob's.
+  // Only our own save is tried again; the donor isn't sent to a checkout
+  // our row doesn't know.
+  const ready = {
+    donationId: begun.donationId,
+    checkoutUrl: started.checkoutUrl,
+    paymobIntentionId: started.intentionId,
+    paymobOrderId: started.paymobOrderId,
+    ...(started.paymobPlanId !== undefined
+      ? { paymobPlanId: started.paymobPlanId }
+      : {}),
+  };
+  try {
+    try {
+      await ctx.runMutation(internal.donations.start.checkoutReady, ready);
+    } catch {
+      await ctx.runMutation(internal.donations.start.checkoutReady, ready);
+    }
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "unknown";
+    // Paymob's intention ID is not a secret: with it, the intention can be
+    // found on Paymob's dashboard.
+    console.error(
+      `[donations] checkout made but not saved: reference=${begun.reference} intention=${started.intentionId} error=${name}`,
+    );
+    // The intention exists, so the row stays pending and is looked up.
+    await ctx.runMutation(internal.donations.start.closeCheckout, {
+      donationId: begun.donationId,
+      reason: "timed_out",
+      detail: `not_saved:intention=${started.intentionId}`,
+    });
+    return refuse("UNAVAILABLE");
+  }
+  return {
+    ok: true,
+    checkoutUrl: started.checkoutUrl,
+    reference: begun.reference,
+  };
 }
 
 /** The caller's Clerk ID when they hold the finance role, else null. */
@@ -456,7 +472,8 @@ export const begin = internalMutation({
     language: languageValidator,
     mode: paymobModeValidator,
     startedBy: v.optional(v.string()),
-    ipKey: v.optional(v.string()),
+    ipKey: v.string(),
+    ipLimit: v.number(),
     emailKey: v.string(),
     /** A change from the donor page: the monthly gift this one replaces. */
     replacesGiftId: v.optional(v.id("monthlyGifts")),
@@ -549,12 +566,8 @@ export const begin = internalMutation({
         DONATION_START_LIMITS.perEmail,
         now,
       ),
+      await countAttempt(ctx, args.ipKey, args.ipLimit, now),
     ];
-    if (args.ipKey) {
-      counters.push(
-        await countAttempt(ctx, args.ipKey, DONATION_START_LIMITS.perIp, now),
-      );
-    }
     if (counters.some((counter) => !counter.allowed)) {
       return { kind: "refuse" as const, code: "TOO_MANY_ATTEMPTS" as const };
     }

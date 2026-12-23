@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   internalMutation,
@@ -10,11 +11,20 @@ import {
 } from "../_generated/server";
 import { enqueueEmail } from "../email/outbox";
 import {
+  LIMIT_COUNTER_KEEP_MS,
+  UNKNOWN_IP,
+  UNKNOWN_IP_FACTOR,
+  emailForLimit,
+  ipForLimit,
+  limitKey,
+} from "../lib/attemptLimits";
+import {
   DONOR_EMAIL_MAX,
   DONOR_EMAIL_PATTERN,
   attemptAllowed,
 } from "../lib/donationStart";
 import {
+  MANAGE_LINK_COOLDOWN_MS,
   MANAGE_LINK_LIMITS,
   MANAGE_LINK_MAX_GIFTS,
   MANAGE_PAYMENTS_SHOWN,
@@ -276,22 +286,6 @@ export const giftForChange = internalQuery({
   },
 });
 
-/** SHA-256 of the secret and a value: a counter key that stores neither. */
-async function limitKey(
-  kind: "manage-ip" | "manage-email",
-  value: string,
-  secret: string,
-): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${secret}\u0000${kind}\u0000${value}`),
-  );
-  const hex = Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-  return `${kind}:${hex}`;
-}
-
 /** Counts one request for `key`; false when its window is full. */
 async function countRequest(
   ctx: MutationCtx,
@@ -345,13 +339,16 @@ export const requestLink = mutation({
       return "invalid";
     }
     const now = Date.now();
-    if (clientIp) {
-      const ipKey = await limitKey("manage-ip", clientIp.slice(0, 64), secret);
-      if (!(await countRequest(ctx, ipKey, MANAGE_LINK_LIMITS.perIp, now))) {
-        return "too_many";
-      }
-    }
-    const emailKey = await limitKey("manage-email", email, secret);
+    const ip = ipForLimit(clientIp);
+    const ipKey = await limitKey("manage-ip", ip, secret);
+    const ipLimit =
+      MANAGE_LINK_LIMITS.perIp * (ip === UNKNOWN_IP ? UNKNOWN_IP_FACTOR : 1);
+    if (!(await countRequest(ctx, ipKey, ipLimit, now))) return "too_many";
+    const emailKey = await limitKey(
+      "manage-email",
+      emailForLimit(email),
+      secret,
+    );
     if (
       !(await countRequest(ctx, emailKey, MANAGE_LINK_LIMITS.perEmail, now))
     ) {
@@ -378,7 +375,9 @@ export const requestLink = mutation({
       await enqueueEmail(ctx, {
         kind: "manage_link",
         to: "donor",
-        dedupeKey: `manage_link:${gift._id}:${now}`,
+        // One mail per gift per cooldown, however often it is asked for:
+        // the mail already on its way carries a working link.
+        dedupeKey: `manage_link:${gift._id}:${Math.floor(now / MANAGE_LINK_COOLDOWN_MS)}`,
         mode: gift.mode,
         language: gift.language,
         donationId: gift.firstDonationId,
@@ -421,16 +420,36 @@ export const fakeLink = internalQuery({
   },
 });
 
-/** Deletes expired links and sessions (daily cron), a batch at a time. */
+/** Rows of each kind deleted in one transaction. */
+const DELETE_BATCH = 500;
+
+/**
+ * Daily cron: deletes expired links and sessions, and attempt counters
+ * whose window is long over. A full batch runs again until nothing is left.
+ */
 export const deleteExpired = internalMutation({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
+    const now = Date.now();
     const expired = await ctx.db
       .query("donorManageTokens")
-      .withIndex("by_expires", (q) => q.lt("expiresAt", Date.now()))
-      .take(500);
-    for (const row of expired) await ctx.db.delete(row._id);
-    return expired.length;
+      .withIndex("by_expires", (q) => q.lt("expiresAt", now))
+      .take(DELETE_BATCH);
+    const counters = await ctx.db
+      .query("donationStartLimits")
+      .withIndex("by_window_start", (q) =>
+        q.lt("windowStart", now - LIMIT_COUNTER_KEEP_MS),
+      )
+      .take(DELETE_BATCH);
+    for (const row of [...expired, ...counters]) await ctx.db.delete(row._id);
+    if (expired.length === DELETE_BATCH || counters.length === DELETE_BATCH) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.donations.manage.deleteExpired,
+        {},
+      );
+    }
+    return expired.length + counters.length;
   },
 });

@@ -7,7 +7,6 @@
  * that asks `/api/donate/manage/view`; no token ever reaches a page address
  * that PostHog, the Meta pixel, Tag Manager or Vercel Analytics record.
  */
-import { ROOT_DOMAIN } from "@/lib/region";
 import type { DonationState } from "../../../convex/lib/donationRules";
 import type {
   DonationChangeCode,
@@ -22,13 +21,13 @@ export const DONOR_MANAGE_COOKIE = "yk_manage";
 const COOKIE_PATH = "/api/donate/manage";
 
 /**
- * Secure and HTTP-only, lasting as long as the session. Shared across
- * yallakafala.org and its eg./us. hosts (like the donation cookie), so the
- * region redirect keeps it; host-only elsewhere (previews, localhost).
+ * Secure and HTTP-only, lasting as long as the session, and only for the
+ * host that opened the link: no `domain`, so no other yallakafala.org
+ * subdomain ever receives it. eg. and us. don't redirect to each other, and
+ * a link opened on the bare domain moves to eg. before it is swapped
+ * (`/api/donate/manage`), so the donor stays on the host that has it.
  */
 export function donorManageCookieOptions(url: URL) {
-  const host = url.hostname;
-  const onSite = host === ROOT_DOMAIN || host.endsWith(`.${ROOT_DOMAIN}`);
   return {
     httpOnly: true,
     // A local site runs on plain http, where a Secure cookie isn't kept.
@@ -36,7 +35,6 @@ export function donorManageCookieOptions(url: URL) {
     sameSite: "lax" as const,
     path: COOKIE_PATH,
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
-    ...(onSite ? { domain: `.${ROOT_DOMAIN}` } : {}),
   };
 }
 

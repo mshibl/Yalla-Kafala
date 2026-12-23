@@ -185,6 +185,8 @@ export default defineSchema({
     .index("by_paymob_transaction", ["paymobTransactionId"])
     .index("by_paymob_order", ["paymobOrderId"])
     .index("by_state_created", ["state", "createdAt"])
+    // Money received in a date range (finance/donations:donationTotals).
+    .index("by_mode_state_paid", ["mode", "state", "paidAt"])
     .index("by_email_created", ["donorEmail", "createdAt"])
     .index("by_monthly_gift_created", ["monthlyGiftId", "createdAt"])
     .index("by_idempotency_key", ["idempotencyKey", "createdAt"])
@@ -192,12 +194,15 @@ export default defineSchema({
 
   // Attempt counters for the start endpoint (plan item 7): one per IP and
   // one per email, in fixed windows. `key` is "ip:" or "email:" and a
-  // SHA-256 of the value, so no address or email is stored here.
+  // SHA-256 of the value (convex/lib/attemptLimits.ts), so no address or
+  // email is stored here. Old counters are deleted daily.
   donationStartLimits: defineTable({
     key: v.string(),
     windowStart: v.number(),
     count: v.number(),
-  }).index("by_key", ["key"]),
+  })
+    .index("by_key", ["key"])
+    .index("by_window_start", ["windowStart"]),
 
   // A monthly gift by card: one shared Paymob plan, one subscription each.
   monthlyGifts: defineTable({
@@ -301,6 +306,9 @@ export default defineSchema({
     // Paymob that didn't show it yet, and reads that failed.
     readsWithoutRefund: v.optional(v.number()),
     failedReads: v.optional(v.number()),
+    // Paymob's refunded total read just before this refund was sent: only
+    // an increase past it can be this refund (convex/lib/refundRules.ts).
+    refundedBeforePiastres: v.optional(piastresValidator),
     createdAt: v.number(),
     settledAt: v.optional(v.number()),
   })

@@ -3,6 +3,7 @@ import { fetchAction } from "convex/nextjs";
 import { NextResponse } from "next/server";
 import { env } from "@/env";
 import { BOT_CHECK_LEVEL, BOT_CHECK_ON } from "@/lib/donations/botCheck";
+import { clientIp } from "@/lib/donations/clientIp";
 import { DONATION_START_MESSAGES } from "@/lib/donations/startMessages";
 import { api } from "../../../../../convex/_generated/api";
 import {
@@ -44,13 +45,6 @@ function refuse(code: DonationStartCode) {
     { ok: false, code, message: DONATION_START_MESSAGES[code] },
     { status: DONATION_START_STATUS[code], headers: NO_STORE },
   );
-}
-
-/** The donor's IP as Vercel's proxy reports it (first hop). */
-function clientIp(request: Request): string | undefined {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0];
-  const ip = forwarded?.trim() || request.headers.get("x-real-ip")?.trim();
-  return ip ? ip.slice(0, 64) : undefined;
 }
 
 function bearerToken(request: Request): string | undefined {

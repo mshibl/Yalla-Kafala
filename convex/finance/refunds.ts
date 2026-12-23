@@ -9,14 +9,17 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import { transactionArg } from "../donations/applyTransaction";
-import { refundRows, settleRefunds } from "../donations/refundLedger";
+import {
+  alertRefundProblem,
+  refundRows,
+  settleRefunds,
+} from "../donations/refundLedger";
 import { donationSettings, type PaymobMode } from "../donations/settings";
 import {
   giftStopResultValidator,
   requestGiftStop,
   type GiftStopResult,
 } from "../donations/stop";
-import { insertStaffAlert } from "../email/outbox";
 import { requireFinance } from "../lib/finance";
 import type { Piastres } from "../lib/money";
 import {
@@ -24,6 +27,7 @@ import {
   checkRefundReason,
   REFUND_ALERT_AFTER_FAILED_READS,
   REFUND_CLAIM_STALE_MS,
+  REFUND_NOT_SEEN,
   REFUND_NOT_SEEN_AFTER_READS,
   refundableLeft,
   refundCheckWait,
@@ -101,40 +105,6 @@ async function audit(
     actor: entry.actor ?? "system",
     ...(entry.detail ? { detail: entry.detail } : {}),
     time: now,
-  });
-}
-
-/** One refund_problem alert per refund and detail, ever. */
-async function alertRefundProblem(
-  ctx: MutationCtx,
-  refund: Doc<"refunds">,
-  detail: string,
-  now: number,
-): Promise<void> {
-  const earlier = await ctx.db
-    .query("staffAlerts")
-    .withIndex("by_donation", (q) => q.eq("donationId", refund.donationId))
-    .collect();
-  if (
-    earlier.some(
-      (row) =>
-        row.kind === "refund_problem" &&
-        row.refundId === refund._id &&
-        row.detail === detail,
-    )
-  ) {
-    return;
-  }
-  const donation = await ctx.db.get(refund.donationId);
-  await insertStaffAlert(ctx, {
-    kind: "refund_problem",
-    mode: refund.mode,
-    donationId: refund.donationId,
-    monthlyGiftId: donation?.monthlyGiftId,
-    refundId: refund._id,
-    paymobTransactionId: donation?.paymobTransactionId,
-    detail,
-    createdAt: now,
   });
 }
 
@@ -295,6 +265,8 @@ const sendOutcomeValidator = v.union(
   v.object({
     outcome: v.literal("uncertain"),
     code: v.string(),
+    /** Paymob's refunded total read before the POST. */
+    refundedBefore: v.optional(v.int64()),
     refundedNow: v.optional(v.int64()),
   }),
 );
@@ -320,7 +292,12 @@ export const sendRefund = internalAction({
             pending: boolean;
           }
         | { outcome: "failed"; code: string }
-        | { outcome: "uncertain"; code: string; refundedNow?: Piastres },
+        | {
+            outcome: "uncertain";
+            code: string;
+            refundedBefore?: Piastres;
+            refundedNow?: Piastres;
+          },
     ) => {
       await ctx.runMutation(internal.finance.refunds.recordSendResult, {
         refundId,
@@ -370,6 +347,7 @@ export const sendRefund = internalAction({
       await record({
         outcome: "uncertain",
         code: "TEMPORARY",
+        refundedBefore: result.refundedBefore,
         ...(result.refundedNow !== null
           ? { refundedNow: result.refundedNow }
           : {}),
@@ -483,7 +461,13 @@ export const recordSendResult = internalMutation({
       return null;
     }
 
-    await ctx.db.patch(refundId, { state: "uncertain", error: result.code });
+    await ctx.db.patch(refundId, {
+      state: "uncertain",
+      error: result.code,
+      ...(result.refundedBefore !== undefined
+        ? { refundedBeforePiastres: result.refundedBefore }
+        : {}),
+    });
     await audit(
       ctx,
       refund,
@@ -727,6 +711,7 @@ export const recordCheckResult = internalMutation({
         now,
       );
       await alertRefundProblem(ctx, refund, "refund_declined_later", now);
+      await settleRefunds(ctx, donation, total, now);
       return null;
     }
     const seenLate = reads >= REFUND_NOT_SEEN_AFTER_READS;
@@ -734,11 +719,11 @@ export const recordCheckResult = internalMutation({
       await alertRefundProblem(ctx, refund, "refund_still_pending", now);
     } else if (seenLate) {
       // Paymob had hours and shows no such refund: it didn't happen. If it
-      // shows up later, the ledger records it as a refund from Paymob.
+      // shows up later, the ledger marks this claim succeeded and alerts.
       await ctx.db.patch(refundId, {
         state: "failed",
         readsWithoutRefund: reads,
-        error: "NOT_SEEN",
+        error: REFUND_NOT_SEEN,
         settledAt: now,
       });
       await audit(
@@ -753,6 +738,7 @@ export const recordCheckResult = internalMutation({
         now,
       );
       await alertRefundProblem(ctx, refund, "refund_not_seen_at_paymob", now);
+      await settleRefunds(ctx, donation, total, now);
       return null;
     }
     await ctx.db.patch(refundId, { readsWithoutRefund: reads });

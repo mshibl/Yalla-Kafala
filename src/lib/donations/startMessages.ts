@@ -39,7 +39,7 @@ export const DONATION_START_MESSAGES: Readonly<
   },
   INVALID_FORM: {
     en: "Please check your name, email and phone number, and tick the consent box.",
-    ar: "من فضلك راجع اسمك وبريدك الإلكتروني ورقم هاتفك، ووافق على الشروط.",
+    ar: "من فضلك راجع اسمك وبريدك الإلكتروني ورقم هاتفك، وضع علامة في مربع الموافقة.",
   },
   IN_PROGRESS: {
     en: "Your donation is being prepared. Please wait a moment and try again.",
@@ -65,6 +65,15 @@ export const DONATION_START_MESSAGES: Readonly<
     en: "Monthly donations aren't available right now. You can give once instead.",
     ar: "التبرع الشهري غير متاح حاليًا. يمكنك التبرع مرة واحدة بدلًا من ذلك.",
   },
+};
+
+/**
+ * INVALID_FORM on the donor page: it has only an amount, so the donate
+ * form's text about the name, email and phone would make no sense there.
+ */
+export const CHANGE_INVALID_FORM_MESSAGE: DonationStartMessage = {
+  en: "Please check the amount and try again.",
+  ar: "من فضلك راجع المبلغ ثم حاول مرة أخرى.",
 };
 
 /**

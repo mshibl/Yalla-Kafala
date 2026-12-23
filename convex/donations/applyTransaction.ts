@@ -330,8 +330,13 @@ async function findDonation(
     .first();
 }
 
+/** An alert detail's first word: the reason, without amounts after it. */
+function alertReason(detail: string | undefined): string {
+  return (detail ?? "").split(" ")[0] ?? "";
+}
+
 /**
- * Raises one alert per transaction and kind, ever: a repeated callback or
+ * Raises one alert per transaction, kind and reason, ever: a repeated callback or
  * read-back doesn't alert again, even after staff resolved the first.
  */
 export async function raiseTransactionAlert(
@@ -350,7 +355,14 @@ export async function raiseTransactionAlert(
       q.eq("paymobTransactionId", alert.transactionId),
     )
     .collect();
-  if (earlier.some((row) => row.kind === alert.kind)) return;
+  const reason = alertReason(alert.detail);
+  if (
+    earlier.some(
+      (row) => row.kind === alert.kind && alertReason(row.detail) === reason,
+    )
+  ) {
+    return;
+  }
   await insertStaffAlert(ctx, {
     kind: alert.kind,
     mode: alert.mode,

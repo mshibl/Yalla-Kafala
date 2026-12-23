@@ -5,6 +5,7 @@ import {
   DONOR_MANAGE_COOKIE,
   donorManageCookieOptions,
 } from "@/lib/donations/donorManage";
+import { isApexHost, regionOrigin } from "@/lib/region";
 import { api } from "../../../../../convex/_generated/api";
 import { isManageToken } from "../../../../../convex/lib/manageLink";
 
@@ -55,7 +56,18 @@ function redirect(request: NextRequest, path: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token");
+  // The cookie belongs to one host, and pages on the bare domain redirect to
+  // eg. or us.: go to the Egypt site first, then swap the link there.
+  // The Host header, as in the middleware: `nextUrl` can hold the server's own.
+  const { nextUrl } = request;
+  const host = (request.headers.get("host") ?? "").split(":")[0] ?? "";
+  if (isApexHost(host)) {
+    return redirect(
+      request,
+      `${regionOrigin("eg")}${nextUrl.pathname}${nextUrl.search}`,
+    );
+  }
+  const token = nextUrl.searchParams.get("token");
   const secret = env.DONATION_START_SECRET;
 
   let opened: { language: "en" | "ar" } | null = null;

@@ -32,6 +32,15 @@ crons.daily(
   {},
 );
 
+// Once a week, re-read the last 30 days' paid donations too: a refund made
+// on Paymob's dashboard whose callback was lost. Friday 03:00 UTC.
+crons.weekly(
+  "re-read the last month's paid donations",
+  { dayOfWeek: "friday", hourUTC: 3, minuteUTC: 0 },
+  internal.paymob.reconcile.dailyReread,
+  { paidOnly: true },
+);
+
 // Read every live monthly subscription back from Paymob and fix what
 // differs (plan item 14, convex/paymob/subscriptionCheck.ts): missed
 // payments, cancelled or suspended there, live there but ended here, and
@@ -54,7 +63,8 @@ crons.interval(
 );
 
 // The donor page (YKPAY-17, convex/donations/manage.ts): delete expired
-// private links and sessions. 02:15 UTC is 04:15 or 05:15 in Cairo.
+// private links and sessions, and old attempt counters. 02:15 UTC is 04:15
+// or 05:15 in Cairo.
 crons.daily(
   "delete expired donor links",
   { hourUTC: 2, minuteUTC: 15 },

@@ -1,7 +1,11 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { query } from "../_generated/server";
-import { DETAIL_HISTORY_LIMIT, parseAdminSearch } from "../lib/adminExport";
+import {
+  DETAIL_HISTORY_LIMIT,
+  MAX_PAGE_ROWS_READ,
+  parseAdminSearch,
+} from "../lib/adminExport";
 import { requireFinance } from "../lib/finance";
 import {
   adminDonation,
@@ -45,7 +49,7 @@ export const listMonthlyGifts = query({
       ctx,
       filters,
       parsed.kind === "email" ? parsed.email : undefined,
-    ).paginate(paginationOpts);
+    ).paginate({ ...paginationOpts, maximumRowsRead: MAX_PAGE_ROWS_READ });
     return { ...result, page: result.page.map(adminMonthlyGift) };
   },
 });

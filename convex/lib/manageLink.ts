@@ -16,8 +16,11 @@
  * - Tokens are 64 lowercase hex characters (32 bytes).
  */
 
-/** A link in a monthly receipt lasts until well after the next receipt. */
-export const RECEIPT_LINK_TTL_MS = 45 * 24 * 60 * 60 * 1000;
+/**
+ * A link in a monthly receipt lasts until just after the next receipt (the
+ * plan is 30 days), which brings a new one.
+ */
+export const RECEIPT_LINK_TTL_MS = 35 * 24 * 60 * 60 * 1000;
 
 /** A link the donor asked for ("Email me a new link"). */
 export const REQUESTED_LINK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +34,9 @@ export const MANAGE_LINK_LIMITS = {
   perIp: 10,
   perEmail: 3,
 } as const;
+
+/** A gift's link is mailed at most once in each period this long. */
+export const MANAGE_LINK_COOLDOWN_MS = 15 * 60 * 1000;
 
 /** At most this many gifts get a link from one request. */
 export const MANAGE_LINK_MAX_GIFTS = 5;

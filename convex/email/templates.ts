@@ -70,7 +70,7 @@ export const EMAIL_SITE_URL = "https://eg.yallakafala.org";
 export const EMAIL_CONTACT_ADDRESS = "info@yallakafala.org";
 
 const BRAND = "#7b2082";
-const MAX_NAME_LENGTH = 100;
+const MAX_NAME_LENGTH = 60;
 
 /** Escapes text for HTML content and double- or single-quoted attributes. */
 export function escapeHtml(value: string): string {
@@ -82,14 +82,25 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** The donor's name for a greeting: trimmed, one line, capped. */
+/**
+ * The donor's name for a greeting: trimmed, one line. Anyone can type any
+ * name with any address on the form, so a name that holds a link, an email
+ * address or a long message is left out (the greeting then has no name)
+ * and our emails can't carry someone else's text.
+ */
 function cleanName(raw: string | undefined): string | undefined {
   const name = raw
-    ?.replace(/[\u0000-\u001f\u007f]+/g, " ")
+    ?.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!name) return undefined;
-  return name.length > MAX_NAME_LENGTH ? name.slice(0, MAX_NAME_LENGTH) : name;
+  if (!name || name.length > MAX_NAME_LENGTH) return undefined;
+  // "://", "www.", "@", a slash, or a dot joining two words ("example.com");
+  // "A. Hassan" and "Mohamed A." are fine.
+  if (/[@/\\]|www\.|[\p{L}\p{N}]{2,}\.[\p{L}]{2,}/iu.test(name)) {
+    return undefined;
+  }
+  return name;
 }
 
 /** The manage link, only when it is an http(s) address. */

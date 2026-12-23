@@ -11,7 +11,9 @@ client answers depends on `PAYMOB_MODE` (`convex/donations/settings.ts`):
 
 The live deployment (`LIVE_CONVEX_DEPLOYMENTS` or
 `DONATIONS_LIVE_DEPLOYMENT=1`) refuses `fake` and `test`, so donations are
-unavailable there in those modes.
+unavailable there in those modes. A cloud deployment we don't know counts as
+live: a new test backend is added to `TEST_CONVEX_DEPLOYMENTS` or gets
+`DONATIONS_TEST_DEPLOYMENT=1`.
 
 ## The fake Paymob (YKPAY-8)
 
@@ -177,6 +179,13 @@ silent, and so is a lost callback. `reconcile.ts` (timings and pure rules in
   `uncertain`). Paid rows read their own transaction (refunds made in
   Paymob's dashboard show in its totals); failed and expired ones are looked
   up. Differences are applied through `applyTransaction`.
+- **Fridays at 03:00 UTC** (`dailyReread` with `paidOnly`): the paid and
+  partly refunded donations of the last 30 days, so a later refund made in
+  Paymob's dashboard is found even when its callback was lost. One made more
+  than 30 days after the donation is found only by its callback.
+- "Nothing found" is only Paymob's own 404 (`Order Not Found`,
+  `Transaction Not Found`). Any other 404 is a failed lookup and expires
+  nothing.
 
 ## Refunds (YKPAY-22)
 
@@ -203,6 +212,9 @@ silent, and so is a lost callback. `reconcile.ts` (timings and pure rules in
   made in Paymob's dashboard: a `paymob_dashboard` row is recorded
   (`convex/donations/refundLedger.ts`, called by `applyTransaction`), from
   callbacks and the daily reread alike.
+- When the money shows up after we gave up on a refund (`failed`, not seen)
+  and the amounts are equal, that refund becomes `succeeded` and
+  `refund_taken_after_failed` is alerted, instead of a second dashboard row.
 - The donation's refunded amount and the refund email come only from
   `applyTransaction`. Every step goes in `donationAudit` with the staff
   member. Refunding a monthly payment can stop the gift too; staff can also

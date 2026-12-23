@@ -1,6 +1,7 @@
 import { fetchMutation } from "convex/nextjs";
 import { NextResponse } from "next/server";
 import { env } from "@/env";
+import { clientIp } from "@/lib/donations/clientIp";
 import type { DonorNewLinkResponse } from "@/lib/donations/donorManage";
 import { api } from "../../../../../../convex/_generated/api";
 
@@ -34,13 +35,6 @@ function answer(result: DonorNewLinkResponse["result"]) {
     status: STATUS[result],
     headers: HEADERS,
   });
-}
-
-/** The donor's IP as Vercel's proxy reports it (first hop). */
-function clientIp(request: Request): string | undefined {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0];
-  const ip = forwarded?.trim() || request.headers.get("x-real-ip")?.trim();
-  return ip ? ip.slice(0, 64) : undefined;
 }
 
 export async function POST(request: Request) {

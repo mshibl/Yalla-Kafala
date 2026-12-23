@@ -114,35 +114,72 @@ function time(value: unknown): number {
  * A transaction as the inquiry calls and the transaction callback's `obj`
  * give it. `order` may be an object (with `id` and `merchant_order_id`) or
  * a bare order ID; both are read.
+ *
+ * The currency and the refunded total are never guessed: without either,
+ * the read fails and is tried again later. (Paymob's test mode gave both on
+ * payments and refunds, read 23 Dec 2026.)
  */
 export function toPaymobTransaction(body: unknown): PaymobTransaction {
   if (!isObject(body)) throw new PaymobError("BAD_RESPONSE");
   const id = idText(body.id);
   const amount = fromPaymobAmountCents(body.amount_cents);
-  if (!id || typeof body.success !== "boolean" || amount === undefined) {
+  const currency = text(body.currency);
+  const refundedAmount = fromPaymobAmountCents(body.refunded_amount_cents);
+  if (
+    !id ||
+    typeof body.success !== "boolean" ||
+    amount === undefined ||
+    currency === undefined ||
+    refundedAmount === undefined
+  ) {
     throw new PaymobError("BAD_RESPONSE");
   }
   const order = isObject(body.order) ? body.order : {};
   const source = isObject(body.source_data) ? body.source_data : {};
+  const isVoided = body.is_voided === true;
+  // An authorisation only holds the money: it isn't a payment until the
+  // whole amount is captured. Our integrations take payments directly.
+  const onlyHeld =
+    body.is_auth === true &&
+    body.success &&
+    !isVoided &&
+    (fromPaymobAmountCents(body.captured_amount) ?? 0n) < amount;
   return {
     id,
     success: body.success,
-    pending: body.pending === true,
+    pending: body.pending === true || onlyHeld,
     amount,
-    currency: text(body.currency) ?? DONATION_CURRENCY,
-    isVoided: body.is_voided === true,
+    currency,
+    isVoided,
     isRefunded: body.is_refunded === true,
-    refundedAmount: fromPaymobAmountCents(body.refunded_amount_cents) ?? 0n,
+    refundedAmount,
     isChild:
       body.has_parent_transaction === true ||
       body.is_void === true ||
-      body.is_refund === true,
+      body.is_refund === true ||
+      body.is_capture === true,
     createdAt: time(body.created_at),
     reference: text(order.merchant_order_id) ?? text(body.merchant_order_id),
     paymobOrderId: idText(order.id) ?? idText(body.order),
     integrationId: integer(body.integration_id),
     sourceType: text(source.type),
   };
+}
+
+/** What `read` gives for a 404 that means "there is none". */
+const ABSENT = Symbol("absent");
+
+/**
+ * The inquiry's own "nothing matches" answer: `Order Not Found` or
+ * `Transaction Not Found` (an open checkout), read in test mode 23 Dec 2026.
+ * Any other 404 (a moved address, a proxy) is a failed lookup, so it never
+ * expires a donation.
+ */
+function isNoTransaction(body: unknown): boolean {
+  return (
+    isObject(body) &&
+    /^(order|transaction) not found\b/i.test(text(body.detail)?.trim() ?? "")
+  );
 }
 
 /** A subscription as Paymob gives it, before the ownership check. */
@@ -301,16 +338,19 @@ export function realPaymobClient(
 
   /**
    * A read with the auth token, its 2xx body returned. Tried twice more,
-   * with backoff, on TEMPORARY. Only for calls that change nothing.
+   * with backoff, on TEMPORARY. Only for calls that change nothing. A 404
+   * whose body `isAbsent` recognises gives ABSENT; any other 404 throws.
    */
   async function read(
     method: Method,
     path: string,
     withBody?: (token: string) => Json,
+    isAbsent?: (body: unknown) => boolean,
   ): Promise<unknown> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         const { status, json } = await withToken(method, path, withBody);
+        if (status === 404 && isAbsent?.(json)) return ABSENT;
         ok(status);
         return json;
       } catch (error) {
@@ -326,22 +366,14 @@ export function realPaymobClient(
 
   /** `POST api/ecommerce/orders/transaction_inquiry`: a read, the last transaction. */
   async function inquire(field: Json): Promise<PaymobTransaction | null> {
-    try {
-      return toPaymobTransaction(
-        await read(
-          "POST",
-          "api/ecommerce/orders/transaction_inquiry",
-          // The docs put the token in the body; it also goes as a Bearer.
-          (token) => ({ auth_token: token, ...field }),
-        ),
-      );
-    } catch (error) {
-      // Unchecked: what Paymob answers when nothing matches (a 404 here).
-      if (error instanceof PaymobError && error.code === "NOT_FOUND") {
-        return null;
-      }
-      throw error;
-    }
+    const body = await read(
+      "POST",
+      "api/ecommerce/orders/transaction_inquiry",
+      // The docs put the token in the body; it also goes as a Bearer.
+      (token) => ({ auth_token: token, ...field }),
+      isNoTransaction,
+    );
+    return body === ABSENT ? null : toPaymobTransaction(body);
   }
 
   function integrationIds(methods: StartPaymentInput["methods"]): number[] {

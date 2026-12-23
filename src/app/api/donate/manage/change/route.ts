@@ -6,7 +6,9 @@ import {
   isSameOriginRequest,
   type DonorChangeResponse,
 } from "@/lib/donations/donorManage";
+import { clientIp } from "@/lib/donations/clientIp";
 import {
+  CHANGE_INVALID_FORM_MESSAGE,
   DONATION_CHANGE_MESSAGES,
   DONATION_START_MESSAGES,
 } from "@/lib/donations/startMessages";
@@ -51,7 +53,9 @@ function refuse(code: Code) {
     code,
     message: isChangeCode(code)
       ? DONATION_CHANGE_MESSAGES[code]
-      : DONATION_START_MESSAGES[code],
+      : code === "INVALID_FORM"
+        ? CHANGE_INVALID_FORM_MESSAGE
+        : DONATION_START_MESSAGES[code],
   };
   return NextResponse.json(body, {
     status: isChangeCode(code)
@@ -59,13 +63,6 @@ function refuse(code: Code) {
       : DONATION_START_STATUS[code],
     headers: HEADERS,
   });
-}
-
-/** The donor's IP as Vercel's proxy reports it (first hop). */
-function clientIp(request: Request): string | undefined {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0];
-  const ip = forwarded?.trim() || request.headers.get("x-real-ip")?.trim();
-  return ip ? ip.slice(0, 64) : undefined;
 }
 
 export async function POST(request: NextRequest) {

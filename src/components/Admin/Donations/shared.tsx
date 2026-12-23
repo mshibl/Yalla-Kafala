@@ -142,6 +142,32 @@ export function defaultRange(): { from: string; to: string } {
   return { from: shiftDay(today, -29), to: today };
 }
 
+type ExportPage = {
+  csv: string;
+  rows: number;
+  isDone: boolean;
+  continueCursor: string;
+};
+
+/**
+ * Runs an export (convex/finance/exports.ts) page by page until there are no
+ * more rows. A failure part-way throws, so half a file is never saved.
+ */
+export async function collectExport(
+  getPage: (cursor: string | null) => Promise<ExportPage>,
+): Promise<{ csv: string; rows: number }> {
+  const parts: string[] = [];
+  let rows = 0;
+  let cursor: string | null = null;
+  for (;;) {
+    const page: ExportPage = await getPage(cursor);
+    parts.push(page.csv);
+    rows += page.rows;
+    if (page.isDone) return { csv: parts.join(""), rows };
+    cursor = page.continueCursor;
+  }
+}
+
 /** Saves CSV text as a file (with a BOM, so Excel reads Arabic names). */
 export function downloadCsv(csv: string, name: string): void {
   const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });

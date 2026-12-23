@@ -29,6 +29,7 @@ import {
 import {
   AlertList,
   AuditList,
+  collectExport,
   DateInput,
   dayEnd,
   dayStart,
@@ -122,13 +123,11 @@ function DonationsPage() {
     }
     setExporting(true);
     try {
-      const result = await exportDonations({ ...filters, from, to });
-      downloadCsv(result.csv, `donations-${fromDay}-to-${toDay}.csv`);
-      toast.success(
-        result.truncated
-          ? `Exported the first ${result.rows} rows. Pick a shorter range for the rest.`
-          : `Exported ${result.rows} rows.`,
+      const result = await collectExport((cursor) =>
+        exportDonations({ ...filters, from, to, cursor }),
       );
+      downloadCsv(result.csv, `donations-${fromDay}-to-${toDay}.csv`);
+      toast.success(`Exported ${result.rows} rows.`);
     } catch (error) {
       toast.error(errorText(error));
     } finally {
@@ -195,8 +194,9 @@ function DonationsPage() {
       <p className="text-xs text-gray-500">
         A reference finds that donation whatever the other filters say. An email
         must match in full. The export uses the dates, state, kind and method
-        above. Voided payments aren&apos;t in the totals: the money never
-        arrived.
+        above. The totals go by the day a donation was paid, the list and the
+        export by the day it was created. Voided payments aren&apos;t in the
+        totals: the money never arrived.
       </p>
 
       {totals ? (
@@ -270,10 +270,13 @@ function DonationsPage() {
                 <TableCell>{MODE_LABELS[row.mode]}</TableCell>
               </TableRow>
             ))}
-            {results.length === 0 && status !== "LoadingFirstPage" ? (
+            {results.length === 0 &&
+            (status === "Exhausted" || status === "CanLoadMore") ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-gray-500">
-                  No donations match.
+                  {status === "Exhausted"
+                    ? "No donations match."
+                    : "None in the rows checked so far. Load more to keep looking."}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -409,7 +412,8 @@ function DonationDetail({ donationId }: { donationId: Id<"donations"> }) {
             {detail.emails.map((email) => (
               <li key={email._id} className="border-b pb-1">
                 {when(email.createdAt)} · {EMAIL_KIND_LABELS[email.kind]} ·{" "}
-                {email.to} · {email.state} · {email.attempts} tries
+                <Personal>{email.to}</Personal> · {email.state} ·{" "}
+                {email.attempts} tries
                 {email.lastError ? ` · ${email.lastError}` : ""}
               </li>
             ))}

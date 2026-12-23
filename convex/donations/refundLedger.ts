@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { insertStaffAlert } from "../email/outbox";
 import { settleByTotal } from "../lib/refundRules";
 import type { Piastres } from "../lib/money";
 
@@ -12,7 +13,8 @@ import type { Piastres } from "../lib/money";
 // callback, a lookup or the daily check), and by convex/finance/refunds.ts
 // when a refund's lookup reads the total. Uncertain claims the total covers
 // are marked succeeded; money no claim explains, once none is open, is a
-// refund made in Paymob's dashboard and gets its own row.
+// claim we had given up on (its exact amount) or a refund made in Paymob's
+// dashboard, which gets its own row.
 
 /** How many refunds rows one donation is read with. */
 const LEDGER_LIMIT = 200;
@@ -28,6 +30,40 @@ export async function refundRows(
     .take(LEDGER_LIMIT);
 }
 
+/** One refund_problem alert per refund and detail, ever. */
+export async function alertRefundProblem(
+  ctx: MutationCtx,
+  refund: Doc<"refunds">,
+  detail: string,
+  now: number,
+): Promise<void> {
+  const earlier = await ctx.db
+    .query("staffAlerts")
+    .withIndex("by_donation", (q) => q.eq("donationId", refund.donationId))
+    .collect();
+  if (
+    earlier.some(
+      (row) =>
+        row.kind === "refund_problem" &&
+        row.refundId === refund._id &&
+        row.detail === detail,
+    )
+  ) {
+    return;
+  }
+  const donation = await ctx.db.get(refund.donationId);
+  await insertStaffAlert(ctx, {
+    kind: "refund_problem",
+    mode: refund.mode,
+    donationId: refund.donationId,
+    monthlyGiftId: donation?.monthlyGiftId,
+    refundId: refund._id,
+    paymobTransactionId: donation?.paymobTransactionId,
+    detail,
+    createdAt: now,
+  });
+}
+
 /**
  * Settles this donation's refunds rows by Paymob's refunded total. Safe to
  * call again with the same total: covered rows are already succeeded and
@@ -40,11 +76,15 @@ export async function settleRefunds(
   now: number,
 ): Promise<void> {
   const rows = await refundRows(ctx, donation._id);
-  const { succeeded, dashboardPiastres } = settleByTotal(
+  const { succeeded, late, dashboardPiastres } = settleByTotal(
     totalRefundedPiastres,
     rows,
   );
-  for (const row of succeeded) {
+  if (late) {
+    // Staff were told this one failed and may have refunded another way.
+    await alertRefundProblem(ctx, late, "refund_taken_after_failed", now);
+  }
+  for (const row of late ? [...succeeded, late] : succeeded) {
     await ctx.db.patch(row._id, {
       state: "succeeded",
       error: undefined,

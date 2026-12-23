@@ -22,7 +22,14 @@ export type RefundRuleRow = {
   amountPiastres: Piastres;
   state: RefundState;
   createdAt: number;
+  /** Paymob's refunded total read just before this claim's POST. */
+  refundedBeforePiastres?: Piastres;
+  /** Why it failed; REFUND_NOT_SEEN is the one that may still show up. */
+  error?: string;
 };
+
+/** The `error` of a claim given up on because Paymob never showed it. */
+export const REFUND_NOT_SEEN = "NOT_SEEN";
 
 /** Longest reason staff may write. */
 export const MAX_REFUND_REASON = 500;
@@ -90,6 +97,11 @@ export type RefundSettlement<Row> = {
   /** Uncertain claims Paymob's total now covers: mark them succeeded. */
   succeeded: Row[];
   /**
+   * A claim we had given up on (REFUND_NOT_SEEN) whose exact amount Paymob
+   * now shows: that refund went through after all.
+   */
+  late: Row | null;
+  /**
    * Money Paymob shows refunded that no claim of ours explains, with no
    * claim left open: a refund made in Paymob's dashboard. Zero for none.
    */
@@ -101,8 +113,13 @@ export type RefundSettlement<Row> = {
  * (oldest first) that fits in what the succeeded claims don't explain is
  * covered. A `claimed` one is left to its sender, who gets Paymob's own
  * answer: covering it by total could credit it with another refund's
- * money. Whatever is left over is a dashboard refund, but only once no
- * claim is open: until then it may be that claim's money.
+ * money. Whatever is left over, once no claim is open (until then it may be
+ * that claim's money), is a claim we gave up on when the amount is exactly
+ * its own, else a dashboard refund.
+ *
+ * A claim whose POST was preceded by a read of the total is only covered by
+ * money that appeared after that read: an earlier dashboard refund we
+ * hadn't heard of can't pass for it.
  */
 export function settleByTotal<Row extends RefundRuleRow>(
   totalRefundedPiastres: Piastres,
@@ -112,9 +129,12 @@ export function settleByTotal<Row extends RefundRuleRow>(
   const uncertain = rows
     .filter((row) => row.state === "uncertain")
     .sort((a, b) => a.createdAt - b.createdAt);
+  const appearedSince = (row: Row) =>
+    totalRefundedPiastres - (row.refundedBeforePiastres ?? 0n) >=
+    row.amountPiastres;
   const succeeded: Row[] = [];
   for (const row of uncertain) {
-    if (row.amountPiastres <= unexplained) {
+    if (row.amountPiastres <= unexplained && appearedSince(row)) {
       succeeded.push(row);
       unexplained -= row.amountPiastres;
     }
@@ -122,10 +142,18 @@ export function settleByTotal<Row extends RefundRuleRow>(
   const stillOpen =
     uncertain.length > succeeded.length ||
     rows.some((row) => row.state === "claimed");
-  return {
-    succeeded,
-    dashboardPiastres: !stillOpen && unexplained > 0n ? unexplained : 0n,
-  };
+  if (stillOpen || unexplained <= 0n) {
+    return { succeeded, late: null, dashboardPiastres: 0n };
+  }
+  const late =
+    rows.find(
+      (row) =>
+        row.state === "failed" &&
+        row.error === REFUND_NOT_SEEN &&
+        row.amountPiastres === unexplained &&
+        appearedSince(row),
+    ) ?? null;
+  return { succeeded, late, dashboardPiastres: late ? 0n : unexplained };
 }
 
 /** Waits between the lookups that settle an uncertain refund. */

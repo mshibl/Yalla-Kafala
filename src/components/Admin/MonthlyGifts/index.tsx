@@ -25,6 +25,7 @@ import {
 import {
   AlertList,
   AuditList,
+  collectExport,
   DateInput,
   dayEnd,
   dayStart,
@@ -95,13 +96,11 @@ function MonthlyGiftsPage() {
     }
     setExporting(true);
     try {
-      const result = await exportGifts({ from, to, state: giftState });
-      downloadCsv(result.csv, `monthly-gifts-${fromDay}-to-${toDay}.csv`);
-      toast.success(
-        result.truncated
-          ? `Exported the first ${result.rows} rows. Pick a shorter range for the rest.`
-          : `Exported ${result.rows} rows.`,
+      const result = await collectExport((cursor) =>
+        exportGifts({ from, to, state: giftState, cursor }),
       );
+      downloadCsv(result.csv, `monthly-gifts-${fromDay}-to-${toDay}.csv`);
+      toast.success(`Exported ${result.rows} rows.`);
     } catch (error) {
       toast.error(errorText(error));
     } finally {
@@ -205,10 +204,13 @@ function MonthlyGiftsPage() {
                 <TableCell>{MODE_LABELS[gift.mode]}</TableCell>
               </TableRow>
             ))}
-            {results.length === 0 && status !== "LoadingFirstPage" ? (
+            {results.length === 0 &&
+            (status === "Exhausted" || status === "CanLoadMore") ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center text-gray-500">
-                  No monthly gifts match.
+                  {status === "Exhausted"
+                    ? "No monthly gifts match."
+                    : "None in the rows checked so far. Load more to keep looking."}
                 </TableCell>
               </TableRow>
             ) : null}
