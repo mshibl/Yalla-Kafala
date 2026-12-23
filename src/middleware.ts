@@ -77,6 +77,11 @@ type GetUserId = () => Promise<{ userId: string | null }>;
 
 async function handle(auth: GetUserId, request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Here only so the upload route can ask Clerk who is signed in
+  // (src/lib/uploadAuth.ts); none of the page routing below applies.
+  if (pathname.startsWith("/api/uploadthing")) return NextResponse.next();
+
   const host = (request.headers.get("host") ?? "").split(":")[0] ?? "";
 
   // yallakafala.org -> eg. or us. (saved choice first, then visitor country).
@@ -268,5 +273,6 @@ export const config = {
   matcher: [
     "/((?!_next|api|docs|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.(?:html|png|jpg|jpeg|gif|webp|svg|pdf|txt|xml|ico)).*)",
     "/__clerk/:path*",
+    "/api/uploadthing/:path*",
   ],
 };
