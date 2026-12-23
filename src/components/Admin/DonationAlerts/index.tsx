@@ -131,6 +131,11 @@ function AlertTable({ state }: { state: "open" | "resolved" }) {
                       {CHARGE_AFTER_STOP_OFFER}
                     </span>
                   ) : null}
+                  {alert.kind === "email_failed" && alert.state === "open" ? (
+                    <span className="block text-xs font-medium text-amber-800">
+                      Send it again from Failed emails below.
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TableCell className="font-mono text-xs">
                   {alert.reference ?? "—"}
@@ -256,17 +261,40 @@ function ResolveDialog({
   );
 }
 
+const RESEND_ERRORS: Record<string, string> = {
+  NOT_FAILED: "This email is already being sent again.",
+  NOT_FOUND: "This email no longer exists.",
+  EMAIL_OFF: "Email isn't set up on this site yet, so it can't be sent.",
+};
+
 function FailedEmails() {
   const { results, status, loadMore } = usePaginatedQuery(
     api.finance.alerts.listFailedEmails,
     {},
     { initialNumItems: 25 },
   );
+  const resendFailedEmail = useMutation(api.finance.alerts.resendFailedEmail);
+  const [sending, setSending] = useState<Id<"emailOutbox"> | null>(null);
+  const onResend = async (outboxId: Id<"emailOutbox">) => {
+    setSending(outboxId);
+    try {
+      await resendFailedEmail({ outboxId });
+      toast.success("Email queued. It shows here again if it fails.");
+    } catch (error) {
+      const code = (error as { data?: { code?: string } }).data?.code;
+      toast.error(
+        (code && RESEND_ERRORS[code]) ??
+          "Couldn't send it again. Try again in a moment.",
+      );
+    } finally {
+      setSending(null);
+    }
+  };
   return (
     <>
       <p className="text-sm text-gray-500">
-        Emails the sender gave up on after its retries. The address and text
-        aren&apos;t shown here.
+        Emails the sender gave up on. The address and text aren&apos;t shown
+        here. Fix the cause first (see the last error), then send it again.
       </p>
       <div className="rounded border bg-white">
         <Table>
@@ -279,6 +307,7 @@ function FailedEmails() {
               <TableHead>Tries</TableHead>
               <TableHead>Last error</TableHead>
               <TableHead>Mode</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -297,11 +326,21 @@ function FailedEmails() {
                   {email.lastError ?? "—"}
                 </TableCell>
                 <TableCell>{MODE_LABELS[email.mode]}</TableCell>
+                <TableCell>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={sending !== null}
+                    onClick={() => onResend(email._id)}
+                  >
+                    {sending === email._id ? "Sending…" : "Send again"}
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
             {results.length === 0 && status !== "LoadingFirstPage" ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-gray-500">
+                <TableCell colSpan={8} className="text-center text-gray-500">
                   No failed emails.
                 </TableCell>
               </TableRow>

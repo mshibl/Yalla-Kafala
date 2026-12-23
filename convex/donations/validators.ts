@@ -143,6 +143,8 @@ export const staffAlertKindValidator = v.union(
   v.literal("refund_problem"),
   /** Paymob and our rows disagree (daily check). */
   v.literal("mismatch"),
+  /** The sender gave up on an email to the donor. */
+  v.literal("email_failed"),
   /** Any other refused change worth a look. */
   v.literal("other"),
 );

@@ -1,16 +1,18 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
 import { staffAlertStateValidator } from "../donations/validators";
+import { emailSettings } from "../email/settings";
 import { checkAlertNote } from "../lib/adminExport";
 import { requireFinance } from "../lib/finance";
 
 // The finance admin's alerts page (YKPAY plan item 17,
 // /admin/donation-alerts): every staff alert (unmatched payments, wrong
 // amounts, overdue stops, refund problems…), marked handled with a note,
-// and the emails the sender gave up on. Every function starts with
-// `requireFinance`; lists are indexed and paged.
+// and the emails the sender gave up on, which can be sent again. Every
+// function starts with `requireFinance`; lists are indexed and paged.
 
 async function referenceOf(
   ctx: QueryCtx,
@@ -95,6 +97,47 @@ export const resolveAlert = mutation({
       detail: `alert=${alert.kind}`,
       time: now,
     });
+    return null;
+  },
+});
+
+/**
+ * Queues a failed email again, from its first try, and records who asked in
+ * `donationAudit`. Only a `failed` row: `NOT_FAILED` otherwise, so two
+ * clicks send one email. The address is read again when it is sent, so a
+ * corrected donation gets it at the new address.
+ */
+export const resendFailedEmail = mutation({
+  args: { outboxId: v.id("emailOutbox") },
+  returns: v.null(),
+  handler: async (ctx, { outboxId }) => {
+    const userId = await requireFinance(ctx);
+    const email = await ctx.db.get(outboxId);
+    if (email === null) throw new ConvexError({ code: "NOT_FOUND" });
+    if (email.state !== "failed") throw new ConvexError({ code: "NOT_FAILED" });
+    // Without email settings it would wait unseen in the queue.
+    if (!emailSettings().available) {
+      throw new ConvexError({ code: "EMAIL_OFF" });
+    }
+    const now = Date.now();
+    await ctx.db.patch(outboxId, {
+      state: "queued",
+      attempts: 0,
+      nextAttemptAt: now,
+      lastError: undefined,
+      resends: (email.resends ?? 0) + 1,
+      updatedAt: now,
+    });
+    await ctx.db.insert("donationAudit", {
+      donationId: email.donationId,
+      action: "email_resend",
+      fromState: "failed",
+      toState: "queued",
+      actor: userId,
+      detail: `email=${email.kind}`,
+      time: now,
+    });
+    await ctx.scheduler.runAfter(0, internal.email.send.sendOne, { outboxId });
     return null;
   },
 });

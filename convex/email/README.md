@@ -28,6 +28,21 @@ and all tries fall inside Resend's 24-hour key window, so a retry can't send
 twice. (Resend's idempotency behaviour is as remembered, not re-checked
 against its current docs.)
 
+When a donor's email fails for good, staff get an `email_failed` alert (one
+open per donation and cause). A failed staff email raises none. On
+`/admin/donation-alerts`, "Send again" puts a failed row back in the queue
+from its first try (`finance/alerts:resendFailedEmail`), under a new
+`Idempotency-Key` (`…/<row id>/<n>`), so Resend sends it rather than
+repeating its old answer.
+
+## Rows that waited
+
+Rows wait while `EMAIL_MODE` is missing. When it is set, a donor email about
+something more than 7 days old is `skipped` (`too_old`), so turning email on
+late doesn't send a pile of old receipts; one that staff send again goes
+whatever its age. A staff email whose alert is already handled is `skipped`
+(`alert_resolved`).
+
 ## Settings (`convex/email/settings.ts`)
 
 | `EMAIL_MODE` | What happens                                                                                                            |

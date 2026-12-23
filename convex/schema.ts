@@ -401,6 +401,8 @@ export default defineSchema({
     attempts: v.number(),
     nextAttemptAt: v.optional(v.number()),
     leaseUntil: v.optional(v.number()),
+    // How often staff sent it again after it failed (finance/alerts.ts).
+    resends: v.optional(v.number()),
     // A short code (`http_503`, `timeout`, `not_allowed`), never a body.
     lastError: v.optional(v.string()),
     resendId: v.optional(v.string()),

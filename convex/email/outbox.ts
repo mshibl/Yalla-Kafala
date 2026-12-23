@@ -8,6 +8,7 @@ import {
   EMAIL_LEASE_MS,
   EMAIL_SWEEP_BATCH,
   emailRetryWait,
+  emailTooOld,
   paidEmailKey,
   refundEmailKey,
   renewalFailedEmailKey,
@@ -294,14 +295,76 @@ async function buildMail(
   };
 }
 
+/**
+ * Gives up on a row. A donor's email raises a staff alert, one open per
+ * donation and cause; a staff email doesn't, or a broken staff address
+ * would raise alerts about its own alerts.
+ */
+async function giveUp(
+  ctx: MutationCtx,
+  row: Doc<"emailOutbox">,
+  code: string,
+  now: number,
+): Promise<void> {
+  await ctx.db.patch(row._id, {
+    state: "failed",
+    leaseUntil: undefined,
+    nextAttemptAt: undefined,
+    lastError: code,
+    updatedAt: now,
+  });
+  console.warn("EMAIL_FAILED", {
+    outboxId: row._id,
+    kind: row.kind,
+    attempts: row.attempts,
+    code,
+  });
+  if (row.to !== "donor") return;
+  const detail = `${row.kind}: ${code}`;
+  const earlier = await ctx.db
+    .query("staffAlerts")
+    .withIndex("by_donation", (q) => q.eq("donationId", row.donationId))
+    .filter((q) =>
+      q.and(
+        q.eq(q.field("kind"), "email_failed"),
+        q.eq(q.field("state"), "open"),
+        q.eq(q.field("detail"), detail),
+      ),
+    )
+    .first();
+  if (earlier) return;
+  await insertStaffAlert(ctx, {
+    kind: "email_failed",
+    mode: row.mode,
+    donationId: row.donationId,
+    detail,
+    createdAt: now,
+  });
+}
+
+/** Why a due row must not be sent any more, or undefined. */
+async function skipReason(
+  ctx: MutationCtx,
+  row: Doc<"emailOutbox">,
+  now: number,
+): Promise<string | undefined> {
+  if (emailTooOld(row, now)) return "too_old";
+  if (row.staffAlertId) {
+    const alert = await ctx.db.get(row.staffAlertId);
+    if (alert?.state === "resolved") return "alert_resolved";
+  }
+  return undefined;
+}
+
 /** How long a row waits when its address can't be found yet. */
 const WAIT_FOR_SETTINGS_MS = 60 * 60_000;
 
 /**
  * Claims a due row for one try. Returns the mail to send, or null when
  * there is nothing to send now: EMAIL_MODE missing (the row waits), not
- * due, claimed by another sender, kept (fake), skipped (test, not on the
- * allowed list), or waiting for the staff address.
+ * due, claimed by another sender, kept (fake), skipped (too old, its alert
+ * already handled, or in test mode not on the allowed list), or waiting for
+ * the staff address.
  */
 export const claim = internalMutation({
   args: { outboxId: v.id("emailOutbox") },
@@ -317,6 +380,18 @@ export const claim = internalMutation({
       (row.state === "sending" && (row.leaseUntil ?? 0) <= now);
     if (!due) return null;
 
+    const skip = await skipReason(ctx, row, now);
+    if (skip) {
+      await ctx.db.patch(outboxId, {
+        state: "skipped",
+        leaseUntil: undefined,
+        nextAttemptAt: undefined,
+        lastError: skip,
+        updatedAt: now,
+      });
+      return null;
+    }
+
     const mail = await buildMail(ctx, row, settings.staffAddress);
     if ("code" in mail) {
       if (mail.code === "no_staff_address") {
@@ -329,18 +404,7 @@ export const claim = internalMutation({
         });
         return null;
       }
-      await ctx.db.patch(outboxId, {
-        state: "failed",
-        leaseUntil: undefined,
-        nextAttemptAt: undefined,
-        lastError: mail.code,
-        updatedAt: now,
-      });
-      console.warn("EMAIL_FAILED", {
-        outboxId,
-        kind: row.kind,
-        code: mail.code,
-      });
+      await giveUp(ctx, row, mail.code, now);
       return null;
     }
 
@@ -384,7 +448,7 @@ export const claim = internalMutation({
       subject: mail.message.subject,
       text: mail.message.text,
       html: mail.message.html,
-      idempotencyKey: resendIdempotencyKey(outboxId),
+      idempotencyKey: resendIdempotencyKey(outboxId, row.resends),
     };
   },
 });
@@ -431,19 +495,7 @@ export const finish = internalMutation({
       });
       return null;
     }
-    await ctx.db.patch(outboxId, {
-      state: "failed",
-      leaseUntil: undefined,
-      nextAttemptAt: undefined,
-      lastError: result.code,
-      updatedAt: now,
-    });
-    console.warn("EMAIL_FAILED", {
-      outboxId,
-      kind: row.kind,
-      attempts: row.attempts,
-      code: result.code,
-    });
+    await giveUp(ctx, row, result.code, now);
     return null;
   },
 });

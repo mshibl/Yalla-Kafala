@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import { useIsFinance } from "../useIsFinance";
 
 /**
  * The finance-only email preview (YKPAY plan item 16): every donor template
@@ -26,7 +27,7 @@ const WIDTHS = [
 ];
 
 export default function EmailPreview() {
-  const isFinance = useQuery(api.finance.queries.isFinance);
+  const isFinance = useIsFinance();
   const [mode, setMode] = useState<"live" | "test">("live");
   const [kind, setKind] = useState("receipt");
   const [language, setLanguage] = useState<"en" | "ar">("en");

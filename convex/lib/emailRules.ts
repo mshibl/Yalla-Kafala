@@ -36,6 +36,23 @@ export const EMAIL_SWEEP_MINUTES = 5;
 /** Rows one sweep hands to the sender. */
 export const EMAIL_SWEEP_BATCH = 50;
 
+/**
+ * The oldest event a donor is still written to about. Rows wait while
+ * EMAIL_MODE is missing: when it is set weeks later, old receipts must not
+ * all go out at once.
+ */
+export const EMAIL_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+
+/** Whether a donor row is too old to send, unless staff asked for it. */
+export function emailTooOld(
+  row: { to: "donor" | "staff"; eventAt: number; resends?: number },
+  now: number,
+): boolean {
+  return (
+    row.to === "donor" && !row.resends && now - row.eventAt > EMAIL_MAX_AGE_MS
+  );
+}
+
 /** The wait after a failed try, or undefined when it was the last. */
 export function emailRetryWait(attempts: number): number | undefined {
   if (attempts >= EMAIL_MAX_ATTEMPTS) return undefined;
@@ -87,9 +104,14 @@ export function staffAlertEmailKey(alertId: string): string {
   return `staff_alert:${alertId}`;
 }
 
-/** Resend's idempotency key for an outbox row: the same on every try. */
-export function resendIdempotencyKey(outboxId: string): string {
-  return `ykpay-outbox/${outboxId}`;
+/**
+ * Resend's idempotency key for an outbox row: the same on every try. Each
+ * time staff send a failed row again it changes, or Resend could answer
+ * with the old result instead of sending.
+ */
+export function resendIdempotencyKey(outboxId: string, resends = 0): string {
+  const key = `ykpay-outbox/${outboxId}`;
+  return resends > 0 ? `${key}/${resends}` : key;
 }
 
 export type SendResult =
