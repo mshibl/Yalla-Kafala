@@ -148,9 +148,7 @@ const ResourcesManagement = () => {
                 <TableHead>Name (EN)</TableHead>
                 <TableHead>Name (AR)</TableHead>
                 <TableHead>Link</TableHead>
-                <TableHead className="w-[140px] text-right">
-                  Actions
-                </TableHead>
+                <TableHead className="w-[140px] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -198,9 +196,7 @@ const ResourcesManagement = () => {
                           <AlertDialogFooter>
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
                             <AlertDialogAction
-                              onClick={() =>
-                                handleDeleteResource(resource.id)
-                              }
+                              onClick={() => handleDeleteResource(resource.id)}
                             >
                               Delete
                             </AlertDialogAction>

@@ -22,9 +22,15 @@ import { revalidateCarousel } from "@/server/actions/revalidate";
 const CarouselManagement = () => {
   const carouselImages = useQuery(api.carouselImages.queries.getCarouselImages);
 
-  const createCarouselImage = useMutation(api.carouselImages.mutations.createCarouselImage);
-  const updateCarouselImage = useMutation(api.carouselImages.mutations.updateCarouselImage);
-  const deleteCarouselImage = useMutation(api.carouselImages.mutations.deleteCarouselImage);
+  const createCarouselImage = useMutation(
+    api.carouselImages.mutations.createCarouselImage,
+  );
+  const updateCarouselImage = useMutation(
+    api.carouselImages.mutations.updateCarouselImage,
+  );
+  const deleteCarouselImage = useMutation(
+    api.carouselImages.mutations.deleteCarouselImage,
+  );
 
   // Setup uploadthing
   const { useUploadThing } = generateReactHelpers<OurFileRouter>();
@@ -78,7 +84,9 @@ const CarouselManagement = () => {
       }
 
       // Read current properties
-      const existingImage = carouselImages?.find(img => img.id === updatedImage.id);
+      const existingImage = carouselImages?.find(
+        (img) => img.id === updatedImage.id,
+      );
       if (!existingImage) {
         toast.error("Image not found");
         return;
@@ -90,7 +98,8 @@ const CarouselManagement = () => {
         uploadthingKey: uploadthingKey ?? existingImage.uploadthingKey,
         captionEn: updatedImage.captionEn ?? existingImage.captionEn ?? "",
         captionAr: updatedImage.captionAr ?? existingImage.captionAr ?? "",
-        altDescription: updatedImage.altDescription ?? existingImage.altDescription ?? "",
+        altDescription:
+          updatedImage.altDescription ?? existingImage.altDescription ?? "",
         order: updatedImage.order ?? existingImage.order,
       });
 

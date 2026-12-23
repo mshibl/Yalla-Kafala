@@ -7,7 +7,7 @@ export const getSubscribers = query({
       throw new Error("Not authenticated");
     }
     const subscribers = await ctx.db.query("emailSubscribers").collect();
-    return subscribers.map(sub => ({
+    return subscribers.map((sub) => ({
       id: sub._id.toString(),
       firstName: sub.firstName,
       lastName: sub.lastName,

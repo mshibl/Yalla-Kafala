@@ -27,6 +27,19 @@ export const COUNCIL_IDENTITY = {
   tokenIdentifier: "https://council.local|council-admin",
 } as const;
 
+/**
+ * The test admin is also a finance user: the council seed
+ * (scripts/council/seedData.ts) gives its `userProfiles` row the "finance"
+ * role (convex/lib/finance.ts), so the donation admin pages open in the
+ * councils. Only on the throwaway local backend; the role is never granted
+ * by a public function.
+ */
+export const COUNCIL_FINANCE_PROFILE = {
+  userId: COUNCIL_IDENTITY.subject,
+  profileApproved: true,
+  roles: ["finance"],
+} as const;
+
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 export type CouncilEnv = {

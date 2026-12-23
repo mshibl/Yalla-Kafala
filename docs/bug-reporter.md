@@ -46,6 +46,10 @@ Visitors' names, emails, phones and addresses (contact, newsletter, volunteer an
 
 **Masking checklist for a new screen:** does it show a person's name, email, phone or address outside an input (an admin list of subscribers or applicants, a thank-you screen echoing the form)? Then `data-bug-mask` on the element.
 
+**The donation admin** (finance users only: `/admin/donations`, `/admin/monthly-gifts`, `/admin/donation-alerts`) shows donors' names, emails and phones in its lists and detail panels. Each one is wrapped in `Personal` (`src/components/Admin/Donations/shared.tsx`), which adds `data-bug-mask`; so is the note staff write when they mark an alert handled, since it may name a donor. References, amounts, states and Paymob IDs are not masked. A new donor field on these pages goes through `Personal` too. The CSV export is a download, never on screen, so the reporter can't see it.
+
+The donor page for a monthly gift (`/donate/manage`, `src/components/DonorManage`) shows the donor's name, email and phone: each carries `data-bug-mask` (and `ph-no-capture`, which keeps them out of PostHog's autocapture and recordings).
+
 **Privacy review** (still to do on the live site): fill the contact, newsletter and donation forms, open the reporter, and check the preview _and the stored screenshot in the tracker_ show black where the data was; check the report's console, breadcrumbs, URL and metadata in the tracker hold no name, phone or email.
 
 ## Registration

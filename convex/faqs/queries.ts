@@ -13,10 +13,10 @@ export const getFaqs = query({
     const identity = await ctx.auth.getUserIdentity();
     let filtered = faqs;
     if (args.publishedOnly || identity === null) {
-      filtered = faqs.filter(faq => faq.publish);
+      filtered = faqs.filter((faq) => faq.publish);
     }
 
-    return filtered.map(faq => ({
+    return filtered.map((faq) => ({
       id: faq._id.toString(),
       questionEn: faq.questionEn,
       questionAr: faq.questionAr,

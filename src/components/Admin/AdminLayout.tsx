@@ -18,24 +18,52 @@ import {
   Image,
   Users,
   FileText,
+  Mail,
+  HandCoins,
+  Repeat,
+  TriangleAlert,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
+import { useIsFinance } from "./useIsFinance";
 import { councilTestMode } from "@/lib/councilTestMode";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
+type MenuItem = {
+  title: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+/**
+ * The donation pages, shown only to finance users (convex/lib/finance.ts).
+ * The server refuses everyone else whatever the menu shows (every function
+ * behind these pages calls `requireFinance`).
+ */
+const financeMenuItems: MenuItem[] = [
+  { title: "Donations", path: "/admin/donations", icon: HandCoins },
+  { title: "Monthly gifts", path: "/admin/monthly-gifts", icon: Repeat },
+  {
+    title: "Donation alerts",
+    path: "/admin/donation-alerts",
+    icon: TriangleAlert,
+  },
+  { title: "Email preview", path: "/admin/email-preview", icon: Mail },
+];
+
 const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
+  const isFinance = useIsFinance() === true;
 
   const isActive = (path: string) => {
     return pathname === path;
   };
 
-  const menuItems = [
+  const menuItems: MenuItem[] = [
     {
       title: "Dashboard",
       path: "/admin",
@@ -66,6 +94,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       path: "/admin/resources",
       icon: FileText,
     },
+    ...(isFinance ? financeMenuItems : []),
   ];
 
   return (

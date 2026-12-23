@@ -1,0 +1,5 @@
+.agents/
+.claude/
+convex/_generated/
+vendor/
+src/lib/sitemap/locale-route-manifest.generated.ts

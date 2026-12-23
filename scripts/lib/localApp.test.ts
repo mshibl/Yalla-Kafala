@@ -96,6 +96,7 @@ describe("writeSeedFiles", () => {
         "faqs",
         "resources",
         "stories",
+        "userProfiles",
       ]);
       expect(readdirSync(dir).sort()).toEqual(
         tables.map((t) => `${t}.jsonl`).sort(),

@@ -18,6 +18,14 @@ const outFile = join(
   "locale-route-manifest.generated.ts",
 );
 
+/**
+ * Pages that are never listed for search engines (they are also `noindex`).
+ * Keep in step with NOT_IN_SITEMAP in src/lib/sitemap/buildSitemap.ts.
+ * - donate/thank-you: the donation result page (YKPAY plan item 11).
+ * - donate/manage: the donor's private page for a monthly gift (YKPAY-17).
+ */
+const NOT_IN_SITEMAP = new Set(["donate/thank-you", "donate/manage"]);
+
 function isDynamicSegment(segment) {
   return segment.startsWith("[") && segment.endsWith("]");
 }
@@ -34,7 +42,7 @@ function discoverLocaleRoutes() {
     const entries = readdirSync(dir, { withFileTypes: true });
     const hasPage = entries.some((e) => e.isFile() && e.name === "page.tsx");
 
-    if (hasPage) {
+    if (hasPage && !NOT_IN_SITEMAP.has(segments.join("/"))) {
       const hasDynamic = segments.some(isDynamicSegment);
       if (hasDynamic) {
         dynamicKeys.add(segments.join("/"));

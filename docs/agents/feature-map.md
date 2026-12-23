@@ -126,6 +126,78 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - The two ways to donate show (online, and in Egypt: the "jump to Egypt" link
   scrolls to its section); the online donate button opens the donation page of another site (the
   link is checked, not followed); the link to the resources page works.
+- On the Egypt site, while online donations are open (Convex
+  `donations/status:publicStatus`, read in the browser: `PAYMOB_MODE` set and
+  `DONATIONS_OPEN` on), the "Donate in Egypt" block starts with the donate form:
+  a "One time" / "Monthly" choice, amount buttons (100, 250, 500, 1,000 EGP)
+  or a typed amount, name, email, mobile number and a consent box, then
+  "Other ways to give" above the three account numbers. Choosing Monthly shows
+  a note: card only, the amount charged today and every 30 days, stop any
+  time from the link in the receipt email, and "choose One time" to give by
+  wallet; the button reads "Donate 250 EGP monthly". Each wrong field shows its own message
+  beside it and keeps what was typed (no amount, under 5 EGP, not whole pounds,
+  name, email, phone, consent unticked); refusals from the server (closed, too
+  many attempts, unavailable, being prepared, already paid, monthly by card
+  only) show beside the
+  button. A valid form goes to the checkout (the fake Paymob page with
+  `PAYMOB_MODE=fake`). The US site's "Donate in Egypt" block shows a "Donate in
+  EGP" link to the Egypt form instead.
+- While donations are closed (the council copy, which sets no `PAYMOB_MODE`),
+  neither shows and the page looks as it did before online donations.
+
+### Donation result
+
+- **Route**: `/donate/thank-you` (reached from Paymob's checkout through
+  `/api/donate/return`, which keeps the donation's reference in an HTTP-only
+  cookie and redirects here with a clean address)
+- Shows what our backend says, never what is in the address: "Thank you"
+  with the amount once the payment is received; "Confirming your payment"
+  while it isn't yet, then "still being confirmed" with a receipt to follow;
+  "wasn't completed" with a "Try again" link to the donate form, only after
+  several checks in a row say so; that the money was returned, for a refunded
+  or voided donation; and, with no donation cookie, "We couldn't find a recent donation". Adding
+  `?success=true` or anything else to the address changes nothing.
+- Not indexed and not in the sitemap. One `donation_completed` event
+  (PostHog) and one `Donate` event (Meta pixel), with amount and kind only,
+  the first time a received donation shows; a reload sends none.
+
+### Donor page (monthly gift)
+
+- **Route**: `/donate/manage` (reached from the private link in a monthly
+  gift email, `/api/donate/manage?token=…`, which swaps the link for an
+  HTTP-only cookie and redirects here with a clean address, in the gift's
+  language). Locally, with `EMAIL_MODE=fake` the kept mail hides the link;
+  `npx convex run donations/manage:fakeLink '{"outboxId":"…"}'` gives it.
+- With a link that opened: "Your monthly gift" with its state (Starting,
+  Active, Last payment didn't go through, Stopping, Stopped), the amount a
+  month, the next payment date (a date, no time), the card's last four
+  digits, the start date, up to six last payments (date, amount, status),
+  the donor's name, email and mobile number (masked in bug reports), and a
+  contact note. A test gift says so. Opening the link or the page changes
+  nothing; the page closes after two hours.
+- An Active or Last-payment-didn't-go-through gift shows "Change your gift"
+  and "Stop your gift". Change: "New monthly amount (EGP)" with "Change
+  amount", and "Use a new card"; the text says the first payment on the
+  new gift is taken now and the current gift stops once it goes through.
+  Either opens Paymob's checkout (fake locally) for a new monthly gift; the
+  same amount says "That's your current amount". A second change while one
+  waits for payment is refused ("already waiting for payment"). After the
+  new gift is paid, the same link shows the new gift; unpaid, the old gift
+  is unchanged. Stop: "Stop my monthly gift", then "Are you sure…" with
+  "Yes, stop it" / "Keep my gift". The badge turns "Stopping" with "We're
+  stopping your gift…" until Paymob confirms, then "Stopped" with "Your
+  monthly gift has stopped…" and a "stopped" email (the page looks again
+  every 10 seconds for two minutes). A stop not confirmed after an hour
+  raises a "Stop overdue" alert.
+- An expired, wrong or malformed link: "This link has expired or isn't
+  valid" with "Email me a new link". With no link at all: "Open your
+  monthly gift" with the same form. The form answers the same for any valid
+  address ("If this address has a monthly gift, we've emailed a new
+  link…", the link lasts 24 hours), says "Enter a valid email address" for
+  a wrong one, and "Too many requests" past 3 requests per email or 10 per
+  connection in an hour.
+- One gift's page never shows another gift. Not indexed and not in the
+  sitemap; no analytics event.
 
 ### Donate now dialog
 
@@ -296,6 +368,37 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - Change a resource's name and save: the public Resources page follows. Don't
   replace the file.
 
+### Donation list (finance only)
+
+- **Route**: `/admin/donations`
+- The test admin has the finance role, so "Donations", "Monthly gifts",
+  "Donation alerts" and "Email preview" show in the menu (an account without
+  the role sees none of them, and the server refuses it anyway). The council
+  copy sets no `PAYMOB_MODE`, so a banner says donations are unavailable on
+  this backend, and the list says "No donations match".
+- The date, state, kind, method and mode filters and the email or reference
+  search change the list without an error. "Export CSV" downloads a file with
+  only the header row. Don't judge the totals: there are no donation rows.
+- A donation's detail holds the "Refund" form (amount typed twice, a reason,
+  and for a monthly payment "Stop the monthly gift too?") and, for a monthly
+  payment, "Stop monthly gift". With no donation rows neither can be reached.
+
+### Monthly gift list (finance only)
+
+- **Route**: `/admin/monthly-gifts`
+- The same banner; the date, state and mode filters and the search work and
+  the list says "No monthly gifts match". "Export CSV" downloads a header row.
+  A gift's detail holds "Stop monthly gift" (asks to confirm first).
+
+### Donation alerts (finance only)
+
+- **Route**: `/admin/donation-alerts`
+- "Open" and "Handled" switch the alert list ("No open alerts", "No handled
+  alerts"); the failed-email list says "No failed emails", and each row has
+  "Send again". With an alert,
+  "Mark handled" asks for a note, refuses an empty one, and moves the alert
+  to "Handled" with the note.
+
 ## Not covered by the sweep
 
 Known gaps of the council copy. Agents don't walk these, and the score doesn't
@@ -309,3 +412,6 @@ count them:
 - A successful newsletter sign-up (EmailOctopus), the donation sites, the
   volunteer form, the social pages and the Google Maps and Meet links.
 - Sending anything by email, and the sitemap and robots files.
+- The fake Paymob checkout page (`/paymob/fake-checkout` on the Convex site,
+  not the Next site): it answers only with `PAYMOB_MODE=fake` and is driven
+  by `pnpm paymob:simulate` (`convex/paymob/README.md`).

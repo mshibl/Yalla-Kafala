@@ -13,11 +13,14 @@ export async function createEmailSubscriber(data: {
 }> {
   const [firstName, lastName] = data.name.split(" ");
 
-  const convexResult = await fetchMutation(api.emailSubscribers.mutations.addSubscriber, {
-    firstName: firstName || "",
-    lastName: lastName || "",
-    email: data.email,
-  });
+  const convexResult = await fetchMutation(
+    api.emailSubscribers.mutations.addSubscriber,
+    {
+      firstName: firstName || "",
+      lastName: lastName || "",
+      email: data.email,
+    },
+  );
 
   if (!convexResult.success) {
     return {

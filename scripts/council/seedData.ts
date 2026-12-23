@@ -8,6 +8,8 @@
  * Rows have no `_id` or `_creationTime`: `convex import` adds them.
  */
 
+import { COUNCIL_FINANCE_PROFILE } from "../../src/lib/councilTestMode";
+
 const paragraph = (text: string) => `<p>${text}</p>`;
 
 const storyContentEn = [
@@ -338,6 +340,9 @@ export const SEED = {
   })),
 
   emailSubscribers: [] as { email: string }[],
+
+  // The test admin, with the finance role (src/lib/councilTestMode.ts).
+  userProfiles: [COUNCIL_FINANCE_PROFILE],
 };
 
 export type SeedTable = keyof typeof SEED;
