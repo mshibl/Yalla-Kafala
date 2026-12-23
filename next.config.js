@@ -3,6 +3,7 @@
  * for Docker builds.
  */
 import "./src/env.js";
+import { withBotId } from "botid/next/config";
 
 /** @type {import("next").NextConfig} */
 const config = {
@@ -30,4 +31,5 @@ const config = {
   },
 };
 
-export default config;
+// Serves the bot check's script from our own address.
+export default withBotId(config);
