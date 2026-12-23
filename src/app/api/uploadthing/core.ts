@@ -1,6 +1,5 @@
-import { headers } from "next/headers";
 import { createUploadthing, type FileRouter } from "uploadthing/next";
-import { UploadThingError } from "uploadthing/server";
+import { requireUploader } from "@/lib/uploadAuth";
 
 const f = createUploadthing();
 
@@ -17,8 +16,9 @@ export const ourFileRouter = {
       maxFileCount: 1,
     },
   })
-    // Set permissions and file types for this FileRoute
-    .middleware(async ({ req }) => {
+    // Runs before each upload: only someone signed in to /admin may upload.
+    .middleware(async () => {
+      await requireUploader();
       return {};
     })
     .onUploadComplete(async ({ metadata, file }) => {
@@ -35,7 +35,8 @@ export const ourFileRouter = {
       maxFileCount: 1,
     },
   })
-    .middleware(async ({ req }) => {
+    .middleware(async () => {
+      await requireUploader();
       return {};
     })
     .onUploadComplete(async ({ metadata, file }) => {
