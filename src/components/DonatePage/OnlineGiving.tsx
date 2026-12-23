@@ -19,12 +19,14 @@ const copy = {
   en: {
     usTitle: "Giving in Egyptian pounds?",
     usText: "Donate online by card or mobile wallet on our Egypt site.",
+    usTextCard: "Donate online by card on our Egypt site.",
     usLink: "Donate in EGP",
   },
   ar: {
     usTitle: "تتبرع بالجنيه المصري؟",
     usText:
       "تبرّع إلكترونياً بالبطاقة أو بالمحفظة الإلكترونية من موقعنا في مصر.",
+    usTextCard: "تبرّع إلكترونياً بالبطاقة من موقعنا في مصر.",
     usLink: "تبرّع بالجنيه",
   },
 };
@@ -39,7 +41,13 @@ function egyptFormHref(locale: Locale): string {
   return `${path}?${REGION_QUERY_PARAM}=eg${hash}`;
 }
 
-function EgyptFormLink({ locale }: { locale: Locale }) {
+function EgyptFormLink({
+  locale,
+  wallet,
+}: {
+  locale: Locale;
+  wallet: boolean;
+}) {
   const t = copy[locale];
   const Arrow = locale === "ar" ? ArrowLeft : ArrowRight;
   return (
@@ -48,7 +56,7 @@ function EgyptFormLink({ locale }: { locale: Locale }) {
         <h3 className="mb-1 font-sans text-base font-semibold text-gray-900">
           {t.usTitle}
         </h3>
-        <p className="text-gray-700">{t.usText}</p>
+        <p className="text-gray-700">{wallet ? t.usText : t.usTextCard}</p>
       </div>
       <a href={egyptFormHref(locale)} className="outline-button shrink-0 gap-2">
         {t.usLink}
@@ -76,6 +84,7 @@ export default function OnlineGiving({
   const status = useDonationsStatus();
   const open = status?.open === true;
   const monthly = status?.monthly === true;
+  const wallet = status?.wallet === true;
   return (
     <div
       id={region === "eg" ? DONATE_FORM_ANCHOR : undefined}
@@ -86,11 +95,11 @@ export default function OnlineGiving({
         {open &&
           (region === "eg" ? (
             <div className="mb-6">
-              <DonateForm locale={locale} monthly={monthly} />
+              <DonateForm locale={locale} monthly={monthly} wallet={wallet} />
               <OtherWaysHeading locale={locale} />
             </div>
           ) : (
-            <EgyptFormLink locale={locale} />
+            <EgyptFormLink locale={locale} wallet={wallet} />
           ))}
       </div>
     </div>

@@ -13,7 +13,8 @@
  * |                                | always handled as a live secret.                 |
  * | `PAYMOB_HMAC_SECRET`           | Secret Paymob signs callbacks with              |
  * | `PAYMOB_CARD_INTEGRATION_ID`   | Online card (3-D Secure) integration            |
- * | `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration                       |
+ * | `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration (optional: without it |
+ * |                                | the checkout is by card only)                   |
  * | `PAYMOB_MOTO_INTEGRATION_ID`   | MOTO integration for monthly gifts (optional    |
  * |                                | until monthly gifts ship)                       |
  * | `DONATIONS_OPEN`               | `true` or `1` opens new gifts. Anything else,   |
@@ -37,6 +38,7 @@
  * convex/paymob/config.ts).
  */
 
+import type { DonationMethod } from "../lib/donationRules";
 import { paymobKeyProblems } from "../paymob/config";
 
 export const PAYMOB_MODES = ["fake", "test", "live"] as const;
@@ -56,7 +58,8 @@ export type PaymobKeys = {
   hmacSecret: string;
   integrationIds: {
     card: number;
-    wallet: number;
+    /** Missing until the wallet integration exists: card only. */
+    wallet: number | undefined;
     /** Missing until the MOTO integration exists: monthly gifts stay off. */
     moto: number | undefined;
   };
@@ -180,13 +183,17 @@ export function readDonationSettings(env: DonationEnv): DonationSettings {
   const hmacSecret = need("PAYMOB_HMAC_SECRET");
   const card = parseIntegrationId(env.PAYMOB_CARD_INTEGRATION_ID);
   if (card === undefined) missing.push("PAYMOB_CARD_INTEGRATION_ID");
-  const wallet = parseIntegrationId(env.PAYMOB_WALLET_INTEGRATION_ID);
-  if (wallet === undefined) missing.push("PAYMOB_WALLET_INTEGRATION_ID");
+  // Optional, but a value that isn't an ID is a mistake, not "no wallet".
+  const walletRaw = env.PAYMOB_WALLET_INTEGRATION_ID?.trim();
+  const wallet = walletRaw ? parseIntegrationId(walletRaw) : undefined;
+  if (walletRaw && wallet === undefined) {
+    missing.push("PAYMOB_WALLET_INTEGRATION_ID");
+  }
   const motoRaw = env.PAYMOB_MOTO_INTEGRATION_ID?.trim();
   const moto = motoRaw ? parseIntegrationId(motoRaw) : undefined;
   if (motoRaw && moto === undefined) missing.push("PAYMOB_MOTO_INTEGRATION_ID");
 
-  if (missing.length > 0 || card === undefined || wallet === undefined) {
+  if (missing.length > 0 || card === undefined) {
     return unavailable(`missing or invalid: ${missing.join(", ")}`);
   }
   // Checked together (R7): both keys must be of this mode and one region.
@@ -207,6 +214,18 @@ export function readDonationSettings(env: DonationEnv): DonationSettings {
       integrationIds: { card, wallet, moto },
     },
   };
+}
+
+/** Whether a one-time gift can be paid by mobile wallet. */
+export function walletOffered(settings: DonationSettings): boolean {
+  if (!settings.available) return false;
+  if (settings.mode === "fake") return true;
+  return settings.paymob.integrationIds.wallet !== undefined;
+}
+
+/** The methods a one-time checkout offers (U8). */
+export function oneTimeMethods(settings: DonationSettings): DonationMethod[] {
+  return walletOffered(settings) ? ["card", "wallet"] : ["card"];
 }
 
 /** The donation settings of the deployment this function runs on. */

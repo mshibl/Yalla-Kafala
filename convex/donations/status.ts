@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { isDonationReference } from "../lib/reference";
 import { secretMatches } from "../lib/secrets";
-import { donationSettings } from "./settings";
+import { donationSettings, walletOffered } from "./settings";
 import {
   donationKindValidator,
   donationStateValidator,
@@ -54,12 +54,17 @@ export const returnPageStatus = query({
  */
 export const publicStatus = query({
   args: {},
-  returns: v.object({ open: v.boolean(), monthly: v.boolean() }),
+  returns: v.object({
+    open: v.boolean(),
+    monthly: v.boolean(),
+    wallet: v.boolean(),
+  }),
   handler: async () => {
     const settings = donationSettings();
     return {
       open: settings.available && settings.open,
       monthly: settings.available && settings.monthly,
+      wallet: walletOffered(settings),
     };
   },
 });

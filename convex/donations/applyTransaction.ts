@@ -160,7 +160,8 @@ export function modeIntegrationIds(settings: DonationSettings): Set<number> {
     ]);
   }
   const ids = settings.paymob.integrationIds;
-  const set = new Set([ids.card, ids.wallet]);
+  const set = new Set([ids.card]);
+  if (ids.wallet !== undefined) set.add(ids.wallet);
   if (ids.moto !== undefined) set.add(ids.moto);
   return set;
 }

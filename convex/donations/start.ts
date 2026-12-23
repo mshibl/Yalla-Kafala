@@ -28,7 +28,11 @@ import { newDonationReference } from "../lib/reference";
 import { secretMatches } from "../lib/secrets";
 import { getPaymobClient, type StartPaymentResult } from "../paymob/client";
 import { PaymobError, PaymobUnavailableError } from "../paymob/errors";
-import { donationSettings, type DonationSettings } from "./settings";
+import {
+  donationSettings,
+  type DonationSettings,
+  oneTimeMethods,
+} from "./settings";
 import {
   checkoutClosedReasonValidator,
   languageValidator,
@@ -351,10 +355,14 @@ async function startChecked(
       redirectionUrl: args.redirectionUrl,
     };
     // Monthly: card only, on the shared plan (ensurePlan finds or makes
-    // it and saves it in paymobPlans). One-time: card and wallet (U8).
+    // it and saves it in paymobPlans). One-time: card, and wallet when its
+    // integration exists (U8).
     const started: StartPaymentResult & { paymobPlanId?: string } = monthly
       ? await paymob.startSubscription(input)
-      : await paymob.startPayment({ ...input, methods: ["card", "wallet"] });
+      : await paymob.startPayment({
+          ...input,
+          methods: oneTimeMethods(settings),
+        });
     await ctx.runMutation(internal.donations.start.checkoutReady, {
       donationId: begun.donationId,
       checkoutUrl: started.checkoutUrl,

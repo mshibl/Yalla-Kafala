@@ -347,11 +347,17 @@ export function realPaymobClient(
   function integrationIds(methods: StartPaymentInput["methods"]): number[] {
     const ids = new Set<number>();
     for (const method of methods) {
-      ids.add(
+      const integrationId =
         method === "card"
           ? config.cardIntegrationId
-          : config.walletIntegrationId,
-      );
+          : config.walletIntegrationId;
+      // A wallet asked for without its integration: a caller's mistake.
+      if (integrationId === undefined) {
+        throw new PaymobUnavailableError(
+          "PAYMOB_WALLET_INTEGRATION_ID is not set",
+        );
+      }
+      ids.add(integrationId);
     }
     if (ids.size === 0) throw new PaymobError("BAD_ID");
     return [...ids];
@@ -478,7 +484,10 @@ export function realPaymobClient(
 
   /** Every integration ID of this mode: a transaction with another isn't ours. */
   function modeIntegrationIds(): Set<number> {
-    const ids = new Set([config.cardIntegrationId, config.walletIntegrationId]);
+    const ids = new Set([config.cardIntegrationId]);
+    if (config.walletIntegrationId !== undefined) {
+      ids.add(config.walletIntegrationId);
+    }
     if (config.motoIntegrationId !== undefined) {
       ids.add(config.motoIntegrationId);
     }

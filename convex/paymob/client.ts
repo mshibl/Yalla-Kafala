@@ -37,8 +37,8 @@ export type RealPaymobConfig = {
   apiKey: string;
   /** Online 3-D Secure card. */
   cardIntegrationId: number;
-  /** Mobile wallet. */
-  walletIntegrationId: number;
+  /** Mobile wallet. Missing until the integration exists: card only. */
+  walletIntegrationId: number | undefined;
   /**
    * MOTO, which renews monthly gifts on the shared plan. Missing until the
    * integration exists: every plan and subscription call then throws
@@ -101,7 +101,7 @@ export type StartPaymentInput = {
   /** Our donation reference (convex/lib/reference.ts), new per attempt (U7). */
   reference: string;
   amount: Piastres;
-  /** The methods the checkout offers; card and wallet together by default (U8). */
+  /** The methods the checkout offers: `oneTimeMethods(settings)` (U8). */
   methods: readonly DonationMethod[];
   /** What the donor sees on Paymob's checkout. */
   itemName: string;

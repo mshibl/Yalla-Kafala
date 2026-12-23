@@ -9,6 +9,8 @@ export type DonationsStatus = {
   open: boolean;
   /** New monthly gifts are offered (DONATIONS_MONTHLY). */
   monthly: boolean;
+  /** One-time gifts can be paid by mobile wallet, not only by card. */
+  wallet: boolean;
 };
 
 /**
@@ -32,11 +34,14 @@ export function useDonationsStatus(): DonationsStatus | undefined {
           setStatus({
             open: result.open === true,
             monthly: result.monthly === true,
+            wallet: result.wallet === true,
           });
         }
       })
       .catch(() => {
-        if (!cancelled) setStatus({ open: false, monthly: false });
+        if (!cancelled) {
+          setStatus({ open: false, monthly: false, wallet: false });
+        }
       });
     return () => {
       cancelled = true;

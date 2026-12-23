@@ -48,11 +48,16 @@ const copy = {
       "Give in Egyptian pounds by card or mobile wallet, once or every month. You finish on Paymob's secure payment page.",
     introOnce:
       "Give in Egyptian pounds by card or mobile wallet. You finish on Paymob's secure payment page.",
+    introCard:
+      "Give in Egyptian pounds by card, once or every month. You finish on Paymob's secure payment page.",
+    introCardOnce:
+      "Give in Egyptian pounds by card. You finish on Paymob's secure payment page.",
     kindLegend: "How often",
     kinds: { once: "One time", monthly: "Monthly" },
     monthlyCardOnly: "Monthly donations are by card only.",
     monthlyTerms: (amount: string | null) =>
-      `${amount ? `Your card is charged ${amount} EGP today, then every 30 days.` : "Your card is charged today, then every 30 days, the same amount each time."} Stop any time with the link in your receipt email. To give by mobile wallet, choose One time.`,
+      `${amount ? `Your card is charged ${amount} EGP today, then every 30 days.` : "Your card is charged today, then every 30 days, the same amount each time."} Stop any time with the link in your receipt email.`,
+    monthlyWallet: "To give by mobile wallet, choose One time.",
     amountLegend: "Amount",
     currency: "EGP",
     otherAmount: "Other amount",
@@ -89,11 +94,16 @@ const copy = {
       "تبرّع بالجنيه المصري بالبطاقة أو بالمحفظة الإلكترونية، مرة واحدة أو كل شهر. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
     introOnce:
       "تبرّع بالجنيه المصري بالبطاقة أو بالمحفظة الإلكترونية. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
+    introCard:
+      "تبرّع بالجنيه المصري بالبطاقة، مرة واحدة أو كل شهر. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
+    introCardOnce:
+      "تبرّع بالجنيه المصري بالبطاقة. تُكمل الدفع على صفحة الدفع الآمنة من Paymob.",
     kindLegend: "نوع التبرع",
     kinds: { once: "مرة واحدة", monthly: "شهري" },
     monthlyCardOnly: "التبرع الشهري بالبطاقة فقط.",
     monthlyTerms: (amount: string | null) =>
-      `${amount ? `نخصم ${amount} جنيه من بطاقتك اليوم، ثم كل ٣٠ يومًا.` : "نخصم المبلغ من بطاقتك اليوم، ثم كل ٣٠ يومًا، بالمبلغ نفسه في كل مرة."} يمكنك الإيقاف في أي وقت من الرابط في بريد الإيصال. للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».`,
+      `${amount ? `نخصم ${amount} جنيه من بطاقتك اليوم، ثم كل ٣٠ يومًا.` : "نخصم المبلغ من بطاقتك اليوم، ثم كل ٣٠ يومًا، بالمبلغ نفسه في كل مرة."} يمكنك الإيقاف في أي وقت من الرابط في بريد الإيصال.`,
+    monthlyWallet: "للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».",
     amountLegend: "المبلغ",
     currency: "جنيه",
     otherAmount: "مبلغ آخر",
@@ -171,10 +181,13 @@ function FieldError({
 export default function DonateForm({
   locale,
   monthly: monthlyOffered = false,
+  wallet: walletOffered = false,
 }: {
   locale: Locale;
   /** The server's answer: monthly is offered. Off when unknown. */
   monthly?: boolean;
+  /** The server's answer: one time can be by wallet. Off when unknown. */
+  wallet?: boolean;
 }) {
   const t = copy[locale];
   const baseId = React.useId();
@@ -369,7 +382,15 @@ export default function DonateForm({
         {t.title}
       </h3>
       <p className="mb-6 text-gray-700">
-        {text(monthlyOffered ? t.intro : t.introOnce)}
+        {text(
+          walletOffered
+            ? monthlyOffered
+              ? t.intro
+              : t.introOnce
+            : monthlyOffered
+              ? t.introCard
+              : t.introCardOnce,
+        )}
       </p>
 
       {giftKinds.length > 1 && (
@@ -406,7 +427,10 @@ export default function DonateForm({
               className="mt-3 rounded-xl border border-[#EDE4EF] bg-white px-4 py-3 text-sm text-gray-700"
             >
               <p className="font-semibold text-gray-900">{t.monthlyCardOnly}</p>
-              <p className="mt-1">{t.monthlyTerms(shownAmount)}</p>
+              <p className="mt-1">
+                {t.monthlyTerms(shownAmount)}
+                {walletOffered && ` ${t.monthlyWallet}`}
+              </p>
             </div>
           )}
         </fieldset>
