@@ -1,6 +1,13 @@
 "use client";
 
-import { CheckCircle2, Clock, Heart, Loader2, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Heart,
+  Loader2,
+  Undo2,
+  XCircle,
+} from "lucide-react";
 import Link from "next/link";
 import { usePostHog } from "posthog-js/react";
 import React, { useEffect, useRef, useState } from "react";
@@ -27,6 +34,12 @@ import { formatPounds } from "../../../convex/lib/money";
 /** How often, and how many times, to ask again while confirming. */
 const POLL_INTERVAL_MS = 3000;
 const POLL_ATTEMPTS = 20;
+/**
+ * "Not completed" answers in a row before the page says so (about 12
+ * seconds). A donor who was declined and then paid can arrive while the
+ * decline is all we have: telling them to try again would charge them twice.
+ */
+const NOT_COMPLETED_ATTEMPTS = 5;
 
 type View =
   | { state: "loading" }
@@ -34,6 +47,7 @@ type View =
   | { state: "confirming" }
   | { state: "slow" }
   | { state: "not_completed" }
+  | { state: "returned" }
   | { state: "none" };
 
 const copy = {
@@ -55,8 +69,11 @@ const copy = {
       "It's taking longer than usual. You don't need to pay again: we'll email you a receipt as soon as your payment is confirmed.",
     notCompletedTitle: "Your donation wasn't completed",
     notCompletedBody:
-      "Your payment didn't go through. You can try again whenever you're ready.",
+      "We haven't received a payment, so you can try again. If your bank shows a charge, please don't pay again: we'll email you a receipt once the payment is confirmed.",
     tryAgain: "Try again",
+    returnedTitle: "This donation was returned",
+    returnedBody:
+      "The payment was cancelled or refunded, and the money goes back to the card or wallet you paid with. Your bank may take some days to show it.",
     noneTitle: "We couldn't find a recent donation",
     noneBody:
       "If you've just paid, check your email for a receipt. You can also make a donation from the donate page.",
@@ -80,8 +97,12 @@ const copy = {
     slowBody:
       "يستغرق الأمر وقتًا أطول من المعتاد. لا داعي للدفع مرة أخرى: سنرسل لك الإيصال على بريدك الإلكتروني فور تأكيد الدفع.",
     notCompletedTitle: "لم يكتمل تبرعك",
-    notCompletedBody: "لم تتم عملية الدفع. يمكنك المحاولة مرة أخرى في أي وقت.",
+    notCompletedBody:
+      "لم يصلنا أي مبلغ، ويمكنك المحاولة مرة أخرى. إذا ظهر خصم في حسابك البنكي، فمن فضلك لا تدفع مرة أخرى: سنرسل لك الإيصال على بريدك الإلكتروني فور تأكيد الدفع.",
     tryAgain: "حاول مرة أخرى",
+    returnedTitle: "تم رد هذا التبرع",
+    returnedBody:
+      "تم إلغاء الدفع أو رد المبلغ، ويعود المال إلى البطاقة أو المحفظة التي دفعت بها. قد يستغرق ظهوره في حسابك بضعة أيام.",
     noneTitle: "لم نجد تبرعًا حديثًا",
     noneBody:
       "إذا كنت قد دفعت للتو، فراجع بريدك الإلكتروني للإيصال. ويمكنك أيضًا التبرع من صفحة التبرع.",
@@ -127,6 +148,7 @@ export default function DonationResult({ locale }: { locale: Locale }) {
     let cancelled = false;
     let timer: number | undefined;
     let attempts = 0;
+    let notCompleted = 0;
 
     const sendDonationEvent = (
       amountPiastres: number,
@@ -162,11 +184,19 @@ export default function DonationResult({ locale }: { locale: Locale }) {
         if (status.track) sendDonationEvent(status.amountPiastres, status.kind);
         return;
       }
-      if (status?.result === "not_completed" || status?.result === "none") {
+      if (status?.result === "returned" || status?.result === "none") {
         setView({ state: status.result });
         return;
       }
-      // Confirming, or the check itself failed: ask again for a while.
+      notCompleted = status?.result === "not_completed" ? notCompleted + 1 : 0;
+      if (
+        notCompleted >= NOT_COMPLETED_ATTEMPTS ||
+        (notCompleted > 0 && attempts >= POLL_ATTEMPTS)
+      ) {
+        setView({ state: "not_completed" });
+        return;
+      }
+      // Confirming, not completed so far, or the check itself failed: ask again for a while.
       if (attempts >= POLL_ATTEMPTS) {
         setView({ state: "slow" });
         return;
@@ -240,6 +270,16 @@ export default function DonationResult({ locale }: { locale: Locale }) {
       action = (
         <Link href={donateHref} className="primary-button">
           {t.tryAgain}
+        </Link>
+      );
+      break;
+    case "returned":
+      icon = <Undo2 className="h-7 w-7 text-primary" aria-hidden="true" />;
+      title = t.returnedTitle;
+      body = t.returnedBody;
+      action = (
+        <Link href={`/${locale}`} className="primary-button">
+          {t.home}
         </Link>
       );
       break;

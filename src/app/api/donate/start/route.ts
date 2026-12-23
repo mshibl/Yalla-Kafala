@@ -1,6 +1,8 @@
+import { checkBotId } from "botid/server";
 import { fetchAction } from "convex/nextjs";
 import { NextResponse } from "next/server";
 import { env } from "@/env";
+import { BOT_CHECK_LEVEL, BOT_CHECK_ON } from "@/lib/donations/botCheck";
 import { DONATION_START_MESSAGES } from "@/lib/donations/startMessages";
 import { api } from "../../../../../convex/_generated/api";
 import {
@@ -25,8 +27,10 @@ import {
  * `Authorization: Bearer …` to start one while donations are closed.
  *
  * Answers `{ ok: true, checkoutUrl, reference }`, or `{ ok: false, code,
- * message: { en, ar } }` with the code's status. Nothing is logged: the body
- * holds donor details and the checkout address holds Paymob's client secret.
+ * message: { en, ar } }` with the code's status. Nothing about the request is
+ * logged: the body holds donor details and the checkout address holds
+ * Paymob's client secret. On Vercel a script is refused (BOT_CHECK, see
+ * `src/lib/donations/botCheck.ts`).
  *
  * The middleware skips /api, so this route sees no region or locale rewrite.
  */
@@ -55,6 +59,24 @@ function bearerToken(request: Request): string | undefined {
   return match?.[1];
 }
 
+/**
+ * Whether Vercel says this request came from a script, not a browser. When
+ * the check itself fails (Vercel's service down, or OIDC off in the project)
+ * the donor goes through: the rate limits still hold.
+ */
+async function isBot(): Promise<boolean> {
+  if (!BOT_CHECK_ON) return false;
+  try {
+    const result = await checkBotId({
+      advancedOptions: { checkLevel: BOT_CHECK_LEVEL },
+    });
+    return result.isBot;
+  } catch {
+    console.warn("donate/start: BOT_CHECK_UNAVAILABLE");
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
   const length = Number(request.headers.get("content-length") ?? "0");
   if (length > MAX_BODY_BYTES) return refuse("INVALID_FORM");
@@ -70,6 +92,8 @@ export async function POST(request: Request) {
 
   const checked = checkDonationForm(body);
   if (!checked.ok) return refuse(checked.code);
+
+  if (await isBot()) return refuse("BOT_CHECK");
 
   const secret = env.DONATION_START_SECRET;
   if (!secret) return refuse("UNAVAILABLE");

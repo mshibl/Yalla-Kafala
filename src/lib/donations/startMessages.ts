@@ -49,6 +49,14 @@ export const DONATION_START_MESSAGES: Readonly<
     en: "This donation has already been received. Thank you! Reload the page to make another one.",
     ar: "تم استلام هذا التبرع بالفعل. شكرًا لك! أعد تحميل الصفحة لتتبرع مرة أخرى.",
   },
+  ALREADY_RETURNED: {
+    en: "This donation was paid and then returned to you. Reload the page to make a new one.",
+    ar: "تم دفع هذا التبرع ثم رد المبلغ إليك. أعد تحميل الصفحة لتتبرع من جديد.",
+  },
+  BOT_CHECK: {
+    en: "We couldn't check that this request came from a person. Reload the page and try again, or give by bank transfer.",
+    ar: "لم نتمكن من التأكد من أن هذا الطلب من شخص حقيقي. أعد تحميل الصفحة وحاول مرة أخرى، أو تبرع بالتحويل البنكي.",
+  },
   MONTHLY_CARD_ONLY: {
     en: "Monthly donations are by card only. To give by mobile wallet, choose One time.",
     ar: "التبرع الشهري بالبطاقة فقط. للتبرع بالمحفظة الإلكترونية، اختر «مرة واحدة».",

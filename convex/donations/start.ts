@@ -514,6 +514,9 @@ export const begin = internalMutation({
     if (decision.kind === "already_paid") {
       return { kind: "refuse" as const, code: "ALREADY_PAID" as const };
     }
+    if (decision.kind === "already_returned") {
+      return { kind: "refuse" as const, code: "ALREADY_RETURNED" as const };
+    }
 
     // One open change per gift: a second checkout could leave the donor
     // with two new gifts. The same form's key gets its checkout back above.

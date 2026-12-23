@@ -33,6 +33,10 @@ export const DONATION_START_CODES = [
   "IN_PROGRESS",
   /** This form's donation was already paid. */
   "ALREADY_PAID",
+  /** This form's donation was paid, then refunded or cancelled. */
+  "ALREADY_RETURNED",
+  /** The site's bot check didn't pass (answered by the Next route only). */
+  "BOT_CHECK",
   /** A monthly gift asked for by mobile wallet: monthly is by card only. */
   "MONTHLY_CARD_ONLY",
   /** Monthly gifts are switched off (DONATIONS_MONTHLY, the MOTO ID). */
@@ -54,6 +58,8 @@ export const DONATION_START_STATUS: Readonly<
   INVALID_FORM: 400,
   IN_PROGRESS: 409,
   ALREADY_PAID: 409,
+  ALREADY_RETURNED: 409,
+  BOT_CHECK: 403,
   MONTHLY_CARD_ONLY: 400,
   MONTHLY_OFF: 400,
 };
@@ -308,17 +314,15 @@ export type KeyedDecision =
   | { kind: "reuse" }
   /** Another request with this key is creating the checkout right now. */
   | { kind: "in_progress" }
-  /** This key's donation is paid (or refunded, voided): never charge again. */
+  /** This key's donation is paid: never charge again. */
   | { kind: "already_paid" }
+  /** Paid, then refunded or voided: never charge again, and say so. */
+  | { kind: "already_returned" }
   /** Make a new row and reference. */
   | { kind: "new" };
 
-const SETTLED_STATES = new Set([
-  "paid",
-  "partly_refunded",
-  "refunded",
-  "voided",
-]);
+const PAID_STATES = new Set(["paid", "partly_refunded"]);
+const RETURNED_STATES = new Set(["refunded", "voided"]);
 
 /** Decide from the newest row with this key. Pure. */
 export function decideKeyedAttempt(
@@ -336,7 +340,10 @@ export function decideKeyedAttempt(
   ) {
     return { kind: "new" };
   }
-  if (SETTLED_STATES.has(latest.donationState)) return { kind: "already_paid" };
+  if (PAID_STATES.has(latest.donationState)) return { kind: "already_paid" };
+  if (RETURNED_STATES.has(latest.donationState)) {
+    return { kind: "already_returned" };
+  }
   if (latest.donationState !== "pending") return { kind: "new" };
   if (latest.checkoutState === "creating") {
     return now - latest.createdAt < CHECKOUT_CREATING_STALE_MS

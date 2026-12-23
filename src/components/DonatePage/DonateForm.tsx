@@ -144,9 +144,22 @@ function westernDigits(text: string): string {
     .replace(/\u066b/g, ".");
 }
 
-/** The typed amount as the endpoint reads it: digits only, no separators. */
+/** Longer than the endpoint ever takes (Paymob's own timeout is 10 s). */
+const START_TIMEOUT_MS = 45_000;
+
+/** "1,250" or "1٬250,000": commas between groups of exactly three digits. */
+const GROUPED_AMOUNT = /^\d{1,3}([,\u066c\u060c]\d{3})+(\.\d*)?$/;
+
+/**
+ * The typed amount as the endpoint reads it. Thousands separators go, but
+ * any other comma stays, so "12,50" is refused as not a whole number and
+ * never read as 1250.
+ */
 function typedAmount(text: string): string {
-  return westernDigits(text).replace(/[\s,\u066c]/g, "");
+  const amount = westernDigits(text).replace(/\s/g, "");
+  return GROUPED_AMOUNT.test(amount)
+    ? amount.replace(/[,\u066c\u060c]/g, "")
+    : amount;
 }
 
 /** A one-time key for this form: same key, same checkout (plan item 7). */
@@ -298,7 +311,7 @@ export default function DonateForm({
     setSubmitting(true);
     let code: DonationStartCode = "UNAVAILABLE";
     try {
-      const response = await fetch("/api/donate/start", {
+      const request = fetch("/api/donate/start", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -314,6 +327,17 @@ export default function DonateForm({
           ...(kind === "monthly" ? { method: "card" } : {}),
         }),
       });
+      // The bot check holds the request until its script answers, which a
+      // blocker can prevent. Trying again is safe: same key, same checkout.
+      const response = await Promise.race([
+        request,
+        new Promise<never>((_, reject) => {
+          window.setTimeout(
+            () => reject(new Error("START_TIMEOUT")),
+            START_TIMEOUT_MS,
+          );
+        }),
+      ]);
       const result: unknown = await response.json();
       if (typeof result === "object" && result !== null) {
         const body = result as Record<string, unknown>;

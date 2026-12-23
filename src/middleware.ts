@@ -266,7 +266,9 @@ export default function middleware(
 
 export const config = {
   matcher: [
-    "/((?!_next|api|docs|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.(?:html|png|jpg|jpeg|gif|webp|svg|pdf|txt|xml|ico)).*)",
+    // 149e9513-… is the bot check's script (src/lib/donations/botCheck.ts),
+    // served by Vercel: no language or region redirect.
+    "/((?!_next|api|docs|149e9513-01fa-4fb0-aad4-566afd725d1b|robots\\.txt|sitemap\\.xml|favicon\\.ico|.*\\.(?:html|png|jpg|jpeg|gif|webp|svg|pdf|txt|xml|ico)).*)",
     "/__clerk/:path*",
   ],
 };

@@ -44,7 +44,7 @@ environment (`npx convex env set NAME value`):
 | `PAYMOB_API_KEY`               | Paymob API key, shared by test and live: a live secret                                                                                                                                              |
 | `PAYMOB_HMAC_SECRET`           | Callback signing secret                                                                                                                                                                             |
 | `PAYMOB_CARD_INTEGRATION_ID`   | Online card integration                                                                                                                                                                             |
-| `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration (optional: without it checkout is by card only)                                                                                                                            |
+| `PAYMOB_WALLET_INTEGRATION_ID` | Mobile wallet integration (optional: without it checkout is by card only)                                                                                                                           |
 | `PAYMOB_MOTO_INTEGRATION_ID`   | MOTO integration for monthly gifts (optional for now)                                                                                                                                               |
 | `DONATIONS_OPEN`               | `true` or `1` opens new gifts; missing or anything else keeps them closed                                                                                                                           |
 | `DONATIONS_MONTHLY`            | `on` offers new monthly gifts (in `test` and `live` it also needs the MOTO ID); missing or anything else: off in every mode. Existing gifts are unaffected                                          |
@@ -53,6 +53,15 @@ environment (`npx convex env set NAME value`):
 While donations are closed, only a signed-in finance user can start one: the
 form sends their Convex token to `/api/donate/start`, and the action checks
 the role (`convex/donations/start.ts`).
+
+On the Next site, a `DONATION_START_SECRET` shorter than 32 characters fails
+the build, and a changed value takes effect only after a redeploy.
+
+On Vercel, starting a donation also goes through Vercel BotID's free "basic"
+check (`src/lib/donations/botCheck.ts`): a script gets `403 BOT_CHECK`. It
+needs OIDC on in the Vercel project (Settings, Security). If Vercel can't
+answer, the donation goes ahead under the rate limits and the log says
+`BOT_CHECK_UNAVAILABLE`. Off Vercel there is no bot check.
 
 The live deployment (listed in `LIVE_CONVEX_DEPLOYMENTS`, or any deployment
 with `DONATIONS_LIVE_DEPLOYMENT=1`) refuses `fake` and `test`. Closing

@@ -54,8 +54,14 @@ export type DonationResult =
   | "received"
   /** Paymob hasn't confirmed it to us yet: keep checking. */
   | "confirming"
-  /** Declined, abandoned or expired: offer to try again. */
+  /**
+   * Declined, abandoned or expired. It can still turn into "received" when a
+   * second try or a late confirmation reaches us, so the page asks a few
+   * more times before it says so.
+   */
   | "not_completed"
+  /** Paid, then the money was given back (refunded or cancelled). */
+  | "returned"
   /** No cookie, or a reference we don't know. */
   | "none";
 
@@ -64,7 +70,7 @@ export type DonationResultKind = "one_time" | "monthly";
 
 /** The JSON `/api/donate/status` answers with. */
 export type DonationStatusResponse =
-  | { result: "none" | "not_completed" | "confirming" }
+  | { result: "none" | "not_completed" | "returned" | "confirming" }
   | {
       result: "received";
       amountPiastres: number;
@@ -83,9 +89,10 @@ export function resultForState(state: DonationState): DonationResult {
       return "confirming";
     case "failed":
     case "expired":
+      return "not_completed";
     case "refunded":
     case "voided":
-      return "not_completed";
+      return "returned";
   }
 }
 

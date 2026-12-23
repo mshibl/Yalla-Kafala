@@ -11,6 +11,11 @@ const config = {
   eslint: {
     dirs: ["src", "convex", "scripts"],
   },
+  env: {
+    // The donation bot check exists only on Vercel: on for its builds, off
+    // everywhere else (src/lib/donations/botCheck.ts).
+    NEXT_PUBLIC_BOT_CHECK: process.env.VERCEL ? "1" : "",
+  },
   images: {
     remotePatterns: [
       {

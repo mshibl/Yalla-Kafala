@@ -153,8 +153,9 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 - Shows what our backend says, never what is in the address: "Thank you"
   with the amount once the payment is received; "Confirming your payment"
   while it isn't yet, then "still being confirmed" with a receipt to follow;
-  "wasn't completed" with a "Try again" link to the donate form; and, with
-  no donation cookie, "We couldn't find a recent donation". Adding
+  "wasn't completed" with a "Try again" link to the donate form, only after
+  several checks in a row say so; that the money was returned, for a refunded
+  or voided donation; and, with no donation cookie, "We couldn't find a recent donation". Adding
   `?success=true` or anything else to the address changes nothing.
 - Not indexed and not in the sitemap. One `donation_completed` event
   (PostHog) and one `Donate` event (Meta pixel), with amount and kind only,
@@ -393,7 +394,8 @@ sweep take their flows from the `##` heading (`scripts/lib/browserHunt.ts`
 
 - **Route**: `/admin/donation-alerts`
 - "Open" and "Handled" switch the alert list ("No open alerts", "No handled
-  alerts"); the failed-email list says "No failed emails". With an alert,
+  alerts"); the failed-email list says "No failed emails", and each row has
+  "Send again". With an alert,
   "Mark handled" asks for a note, refuses an empty one, and moves the alert
   to "Handled" with the note.
 

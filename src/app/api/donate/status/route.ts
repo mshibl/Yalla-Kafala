@@ -20,9 +20,9 @@ import { isDonationReference } from "../../../../../convex/lib/reference";
  *
  * Answers `{ result }`: `received` (with the amount in piastres, one-time or
  * monthly, and `track` the first time this browser sees it received, so the
- * page sends its donation event once; live payments only), `confirming`, `not_completed` or
- * `none`. No reference, name, email or phone is in the answer, and nothing
- * is logged.
+ * page sends its donation event once; live payments only), `confirming`,
+ * `not_completed`, `returned` (refunded or cancelled) or `none`. No
+ * reference, name, email or phone is in the answer, and nothing is logged.
  */
 
 const NO_STORE = { "cache-control": "no-store" } as const;
